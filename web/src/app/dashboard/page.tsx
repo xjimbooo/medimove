@@ -22,6 +22,26 @@ function compare(t: TransferTask, wards: Ward[], nowIso: string) {
   if (!target || !donor) return null;
   const pickedUp = t.status === "in_transit" || t.status === "delivered";
   const delivered = t.status === "delivered";
+
+  // The backend sent its own before/after figures (its forecast): show them as they are.
+  const im = t.impact;
+  if (im && im.lastsAfter !== undefined) {
+    const expBefore = im.expiringBefore ?? 0;
+    return {
+      target,
+      donor,
+      fromBackend: true,
+      rows: [
+        { label: `${target.name} stock lasts until`, without: im.lastsBefore ?? "—", with: im.lastsAfter ?? "—", bad: im.shortBefore > 0 },
+        { label: `Sets short before the ${target.nextDeliveryLabel} delivery`, without: String(im.shortBefore), with: String(delivered ? im.shortAfter : 0), bad: im.shortBefore > 0 },
+        { label: `Sets expiring unused at ${donor.name}`, without: String(expBefore), with: String(im.expiringAfter ?? 0), bad: expBefore > 0 },
+      ],
+      donorAfter: pickedUp ? donor.onHand : donor.onHand - t.qty,
+      shortBefore: im.shortBefore,
+      expiringBefore: expBefore,
+    };
+  }
+
   // Put the stock back where it was before the move, then apply the move on top.
   const targetBase = { ...target, onHand: target.onHand - (delivered ? t.qty : 0) };
   const donorBase = { ...donor, onHand: donor.onHand + (pickedUp ? t.qty : 0), expiringQty: donor.expiringQty + (pickedUp ? t.qty : 0) };
@@ -30,6 +50,7 @@ function compare(t: TransferTask, wards: Ward[], nowIso: string) {
   return {
     target,
     donor,
+    fromBackend: false,
     rows: [
       { label: `${target.name} stock lasts until`, without: runoutLabel(targetBase, nowIso), with: runoutLabel(targetWith, nowIso), bad: shortBeforeDelivery(targetBase) > 0 },
       { label: `Sets short before the ${target.nextDeliveryLabel} delivery`, without: String(shortBeforeDelivery(targetBase)), with: String(shortBeforeDelivery(targetWith)), bad: shortBeforeDelivery(targetBase) > 0 },
@@ -46,7 +67,11 @@ function minutesBetween(a: string, b: string) {
 }
 
 export default function Dashboard() {
-  const { wards, alerts, tasks, loaded, online, now, approveTask, replaySpike, resetDemo, mode } = useStore();
+  const {
+    wards, alerts, tasks, loaded, online, now, approveTask, replaySpike, resetDemo, mode,
+    events, demoControls, runDemoControl, canReset,
+  } = useStore();
+  const simulatedClock = mode === "mock" || process.env.NEXT_PUBLIC_BACKEND === "hannah";
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Read the clock in the browser only (the page is pre-rendered on the server).
@@ -75,7 +100,7 @@ export default function Dashboard() {
   const scansDone = tasks.reduce((n, t) => n + (t.pickedUpAt ? 1 : 0) + (t.deliveredAt ? 1 : 0), 0);
   const scansExpected = tasks.filter((t) => t.status !== "proposed").length * 2;
 
-  const log = [
+  const log = events.length > 0 ? events.map((e) => ({ ts: e.ts, text: `${e.actor}: ${e.text}` })) : [
     ...wards.filter((w) => w.lastCountedAt).map((w) => ({ ts: w.lastCountedAt!, text: `${w.name} shelf counted (${w.lastCountSource === "ai" ? "AI photo, nurse confirmed" : "typed by nurse"})` })),
     ...alerts.map((a) => ({ ts: a.ts, text: `SMS to ${a.to} (simulated)` })),
     ...tasks.flatMap((t) => [
@@ -85,6 +110,7 @@ export default function Dashboard() {
       ...(t.deliveredAt ? [{ ts: t.deliveredAt, text: `${t.assignee} scanned in ${t.qty} sets at ${t.toName}` }] : []),
     ]),
   ].sort((a, b) => b.ts.localeCompare(a.ts));
+  // The backend's log is already newest first; keep its order for events in the same minute.
 
   async function run(key: string, fn: () => Promise<void>) {
     setBusy(key);
@@ -107,7 +133,7 @@ export default function Dashboard() {
             <div className="role-tag">Supervisor · Approve the move</div>
             <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800 }}>IV drip sets, Level 3</h1>
             <div className="clock">
-              {mode === "mock" ? "Demo clock" : "Now"} {fmtTime(clock)} · next delivery {wards[0]?.nextDeliveryLabel ?? "—"} · live updates
+              {simulatedClock ? "Demo clock" : "Now"} {fmtTime(clock)} · next delivery {wards[0]?.nextDeliveryLabel ?? "—"} · live updates
             </div>
           </div>
           <div className="dash-actions">
@@ -116,7 +142,20 @@ export default function Dashboard() {
                 ▶ Replay Ward B demand spike <SimTag>Simulated</SimTag>
               </button>
             )}
-            {mode === "mock" && (
+            {runDemoControl &&
+              demoControls.map((c) => (
+                <button
+                  key={c.action}
+                  type="button"
+                  className="btn btn-secondary"
+                  title={c.hint}
+                  disabled={!!busy || !online}
+                  onClick={() => run(c.action, () => runDemoControl(c.action))}
+                >
+                  {c.label} <SimTag>Simulated</SimTag>
+                </button>
+              ))}
+            {canReset && (
               <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => run("reset", resetDemo)}>
                 Reset demo
               </button>
@@ -161,6 +200,9 @@ export default function Dashboard() {
                       </div>
                       {short > 0 && <div className="line" style={{ color: "var(--low)", fontWeight: 700 }}>{short} short before delivery</div>}
                       {exp > 0 && <div className="line" style={{ color: "var(--exp)", fontWeight: 700 }}>{exp} expiring unused</div>}
+                      {w.unusualUsage && <div className="line" style={{ color: "var(--exp)", fontWeight: 700 }}>Unusual usage</div>}
+                      {w.pendingCount != null && <div className="line" style={{ color: "var(--low)", fontWeight: 700 }}>Needs check: counted {w.pendingCount}</div>}
+                      {w.forecastNote && <div className="line">{w.forecastNote}</div>}
                       <div className="line">Counted {fmtTime(w.lastCountedAt)}</div>
                     </div>
                   );
@@ -218,6 +260,25 @@ export default function Dashboard() {
                       <div className="stat"><div className="k">{c.donor.name} safe level</div><div className="v">{c.donor.safeLevel}</div></div>
                     </div>
                   )}
+                  {t.checks && t.checks.length > 0 && (
+                    <ul style={{ margin: 0, paddingLeft: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4 }}>
+                      {t.checks.map((ch) => (
+                        <li key={ch.label} style={{ fontSize: 14 }}>
+                          <strong style={{ color: ch.ok ? "var(--ok)" : "var(--low)" }}>{ch.ok ? "✓" : "✗"} {ch.label}:</strong> {ch.detail}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {t.refused && t.refused.length > 0 && (
+                    <div className="notice notice-exp">
+                      <div>
+                        <strong>AI said no to:</strong>
+                        {t.refused.map((r) => (
+                          <div key={r} style={{ fontWeight: 500 }}>{r}</div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <button type="button" className="btn btn-primary btn-xl" disabled={!!busy || !online} onClick={() => run(t.id, () => approveTask(t.id, SUPERVISOR))}>
                     {busy === t.id ? "Approving…" : `Approve and send to ${t.assignee.split(" ")[0]}`}
                   </button>
@@ -228,7 +289,9 @@ export default function Dashboard() {
 
             {active.map((t) => {
               const mins = t.pickedUpAt ? minutesBetween(t.pickedUpAt, nowIso) : 0;
-              const delayed = t.status === "in_transit" && mins > EXPECTED_RUN_MIN + DELAY_MARGIN_MIN;
+              const delayed = t.delayed ?? (t.status === "in_transit" && mins > EXPECTED_RUN_MIN + DELAY_MARGIN_MIN);
+              const seenAt = t.lastSeen ? `${t.lastSeen}, ${fmtTime(t.lastSeenAt ?? t.pickedUpAt)}` : `${t.fromName}, ${fmtTime(t.pickedUpAt)}`;
+              const seenHow = t.lastSeen && t.lastSeen !== t.fromName ? "last scan" : "scan out";
               return (
                 <section key={t.id} className="card" aria-label="Transfer in progress">
                   <div className="h2row">
@@ -240,10 +303,10 @@ export default function Dashboard() {
                   {t.status === "in_transit" && (
                     <div className={`notice ${delayed ? "notice-low" : "notice-dark"}`}>
                       <div>
-                        <strong>Last seen: {t.fromName}, {fmtTime(t.pickedUpAt)}</strong> (scan out). In transit, not lost.
+                        <strong>Last seen: {seenAt}</strong> ({seenHow}). In transit, not lost.
                         <div style={{ fontWeight: 500, marginTop: 4 }}>
                           {delayed
-                            ? `Run is taking ${Math.round(mins)} min (usually ${EXPECTED_RUN_MIN}). Prompt the runner before reassigning.`
+                            ? `Run is taking ${Math.round(mins)} min, past the limit. Prompt the runner before reassigning.`
                             : "If the runner's phone loses signal (lift, basement), the scan in is saved on the phone and appears here when it reconnects."}
                         </div>
                       </div>
@@ -273,7 +336,11 @@ export default function Dashboard() {
                     ))}
                   </tbody>
                 </table>
-                <span className="muted">Assumes {cmp.target.name} keeps using {cmp.target.usagePerHour} an hour and {cmp.donor.name} {+(cmp.donor.usagePerHour * 24).toFixed(1)} a day.</span>
+                <span className="muted">
+                  {cmp.fromBackend
+                    ? `Figures from the decision engine's forecast${cmp.target.forecastNote ? ` (${cmp.target.forecastNote})` : ""}. Usage is simulated.`
+                    : `Assumes ${cmp.target.name} keeps using ${cmp.target.usagePerHour} an hour and ${cmp.donor.name} ${+(cmp.donor.usagePerHour * 24).toFixed(1)} a day.`}
+                </span>
               </section>
             )}
 
@@ -304,7 +371,10 @@ export default function Dashboard() {
           </div>
         </div>}
 
-        <p className="footer-note">All people and figures are made up for the demo.{mode === "mock" ? " Running on the built-in mock backend." : ""}</p>
+        <p className="footer-note">
+          All people and figures are made up for the demo.
+          {mode === "mock" ? " Running on the built-in mock backend." : process.env.NEXT_PUBLIC_BACKEND === "hannah" ? " Connected to the team's FastAPI backend." : ""}
+        </p>
       </main>
     </>
   );

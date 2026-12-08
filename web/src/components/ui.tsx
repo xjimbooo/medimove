@@ -7,7 +7,7 @@ import { useStore, type TaskView } from "@/lib/store";
 import type { Alert, Ward, WardStatus } from "@/lib/types";
 
 export function ConnectionBar() {
-  const { online, simOffline, setSimOffline, pending, syncing, mode, link } = useStore();
+  const { online, simOffline, setSimOffline, pending, syncing, mode, link, rejected, clearRejected } = useStore();
   const n = pending.length;
   const cls = !online ? "conn-offline" : n > 0 || syncing ? "conn-sync" : "conn-online";
   let text: string;
@@ -17,6 +17,13 @@ export function ConnectionBar() {
   else text = "Online · live";
 
   return (
+    <>
+    {rejected.length > 0 && (
+      <div className="conn" style={{ position: "static", background: "var(--low-bg)", color: "var(--low)", borderColor: "var(--low-line)" }} role="alert">
+        <span className="grow">⚠ {rejected[0]}</span>
+        <button type="button" className="toggle" onClick={clearRejected}>Dismiss</button>
+      </div>
+    )}
     <div className={`conn ${cls}`} role="status" aria-live="polite">
       {syncing && online ? <span className="spinner" aria-hidden /> : <span className="dot" aria-hidden />}
       <span className="grow">
@@ -32,6 +39,7 @@ export function ConnectionBar() {
         {simOffline ? "Go online" : "Simulate offline"}
       </button>
     </div>
+    </>
   );
 }
 

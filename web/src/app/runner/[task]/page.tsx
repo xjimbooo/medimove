@@ -29,7 +29,12 @@ export default function RunnerTask() {
   const mine = pending.filter((p) => p.kind === "task_event" && p.payload.taskId === t.id);
   const pickupPending = mine.some((p) => p.kind === "task_event" && p.payload.type === "pickup");
 
-  async function act(type: "pickup" | "deliver") {
+  // The lift checkpoint is optional; hide its button once scanned (synced or waiting on the phone).
+  const checkpointDone =
+    mine.some((p) => p.kind === "task_event" && p.payload.type === "checkpoint") ||
+    (!!t.checkpointName && t.lastSeen === t.checkpointName);
+
+  async function act(type: "pickup" | "checkpoint" | "deliver") {
     setBusy(true);
     await submitTaskEvent({ id: uid(), taskId, type, ts: now(), deviceId: deviceId(), scanSimulated: true });
     try {
@@ -41,11 +46,14 @@ export default function RunnerTask() {
   }
 
   // What the supervisor's screen shows while this phone has no signal.
+  // Only scans the server already has count; t.lastSeen comes from the backend when it tracks it.
   const lastSeen = pickupPending
     ? `not scanned yet at ${t.fromName}`
-    : t.pickedUpAt
-      ? `${t.fromName}, ${fmtTime(t.pickedUpAt)}`
-      : null;
+    : t.lastSeen && t.lastSeenAt
+      ? `${t.lastSeen}, ${fmtTime(t.lastSeenAt)}`
+      : t.pickedUpAt
+        ? `${t.fromName}, ${fmtTime(t.pickedUpAt)}`
+        : null;
 
   return (
     <>
@@ -101,6 +109,11 @@ export default function RunnerTask() {
         {t.status === "assigned" && (
           <button type="button" className="btn btn-primary btn-xl" disabled={busy} onClick={() => act("pickup")}>
             Picked up at {t.fromName}
+          </button>
+        )}
+        {t.status === "in_transit" && t.checkpointName && !checkpointDone && (
+          <button type="button" className="btn btn-secondary btn-xl" disabled={busy} onClick={() => act("checkpoint")}>
+            Passed {t.checkpointName}
           </button>
         )}
         {t.status === "in_transit" && (

@@ -5,11 +5,13 @@ import type { Ward, WardStatus } from "./types";
 
 /** Sets the ward will be short before the next delivery arrives. 40 sets, 8/h, 8 h → 24 short. */
 export function shortBeforeDelivery(w: Ward): number {
+  if (w.shortBeforeDelivery !== undefined) return w.shortBeforeDelivery; // backend's forecast wins
   return Math.max(0, Math.ceil(w.usagePerHour * w.hoursToDelivery - w.onHand));
 }
 
 /** Sets in the expiring batch that will not be used before they expire. 60 − 2/day × 14 = 32. */
 export function expiringUnused(w: Ward): number {
+  if (w.expiringUnusedQty !== undefined) return w.expiringUnusedQty;
   const useBeforeExpiry = w.usagePerHour * 24 * w.expiringInDays;
   return Math.max(0, Math.round(w.expiringQty - useBeforeExpiry));
 }
@@ -38,6 +40,7 @@ export function fmtTime(iso: string | null | undefined): string {
 
 /** Clock time when stock runs out, counted from `nowIso`. */
 export function runoutLabel(w: Ward, nowIso: string): string {
+  if (w.runsOutLabel) return w.runsOutLabel;
   const h = hoursLeft(w);
   if (!isFinite(h)) return "No usage";
   if (h > 72) return `${Math.round(h / 24)} days`;

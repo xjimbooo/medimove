@@ -29,6 +29,34 @@ webpack (`--webpack`) and the WebAssembly compiler (`@next/swc-wasm-nodejs`, lin
 For phones on the same hotspot: `npm run dev -- -H 0.0.0.0`, then open `http://<laptop-ip>:3000`.
 The offline service worker only registers in a production build: `npm run build; npm start`.
 
+## Run with the team backend (Hannah's FastAPI)
+
+The backend is [hannahsoo12/eip-hackathon-inventory](https://github.com/hannahsoo12/eip-hackathon-inventory).
+`src/lib/hannah.ts` adapts its API (`/api/state`, `/api/approve`, `/api/scan`, `/api/count`, `/api/photo`, `/api/demo`, `/ws`)
+to these screens. The backend is used as it is; nothing in it is changed.
+
+1. Start the backend (in its own folder, Python 3.12, see its README):
+
+   ```powershell
+   python -m uvicorn app.main:app --port 8032
+   ```
+
+2. In `web/`, create `.env.local`:
+
+   ```
+   NEXT_PUBLIC_BACKEND=hannah
+   BACKEND_URL=http://localhost:8032
+   ```
+
+3. `npm run build; npm start`, then open `http://localhost:3000`.
+
+`/api/*` is forwarded to the backend by this app (no CORS needed); the live WebSocket connects to
+`ws://<same host>:8032/ws`. Phones on the same hotspot use `http://<laptop-ip>:3000` and need port 8032 reachable too.
+
+What the backend adds on screen: its AI forecast (Ward B is **11 short** with the AI model, **24 short** with
+"Use simple rule instead"), decision checks and refused donors ("AI said no to…"), the Level 3 lift checkpoint
+scan, "needs check" when a count differs from the record, delay detection, its audit log and demo controls.
+
 ## Mock mode vs. real backend
 
 With no `NEXT_PUBLIC_API_URL` the app runs a **built-in mock backend** with the demo-night data

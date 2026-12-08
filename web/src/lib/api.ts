@@ -1,6 +1,7 @@
 import type {
   Alert,
   ApproveInput,
+  AuditEvent,
   CountInput,
   LiveMessage,
   TaskEventInput,
@@ -11,8 +12,15 @@ import type {
 } from "./types";
 import { createMockBackend } from "./mock";
 import { NetworkError, RejectedError } from "./errors";
+import { createHannahBackend } from "./hannah";
 
 export type LinkState = "open" | "connecting" | "closed";
+
+export interface DemoControl {
+  action: string;
+  label: string;
+  hint?: string;
+}
 
 export interface Backend {
   mode: "live" | "mock";
@@ -28,6 +36,13 @@ export interface Backend {
   approveTask(input: ApproveInput): Promise<TransferTask>;
   /** Demo only (mock mode): replay the Ward B demand spike without the nurse phone. */
   replaySpike?(): Promise<void>;
+  /** Nurse confirms a count that differed from the record ("needs check"). */
+  acceptCount?(wardId: WardId): Promise<void>;
+  /** The backend's own audit log, newest first. */
+  getEvents?(): Promise<AuditEvent[]>;
+  /** Extra demo controls the backend offers, for the dashboard. */
+  demoControls?(): Promise<DemoControl[]>;
+  runDemoControl?(action: string): Promise<void>;
   /** Live updates. Returns an unsubscribe function. */
   subscribe(onMessage: (m: LiveMessage) => void, onState: (s: LinkState) => void): () => void;
   reset?(): Promise<void>;
@@ -112,10 +127,20 @@ function createLiveBackend(base: string): Backend {
 
 let backend: Backend | null = null;
 
+/**
+ * NEXT_PUBLIC_BACKEND picks the server:
+ *  - "hannah": the team's FastAPI app (hannahsoo12/eip-hackathon-inventory), reached through
+ *    this app's /api proxy (BACKEND_URL in next.config.mjs) and its /ws WebSocket.
+ *  - unset + NEXT_PUBLIC_API_URL: a backend following docs/API.md.
+ *  - neither: the built-in mock.
+ */
 export function getBackend(): Backend {
   if (!backend) {
+    const kind = process.env.NEXT_PUBLIC_BACKEND;
     const base = process.env.NEXT_PUBLIC_API_URL;
-    backend = base ? createLiveBackend(base) : createMockBackend();
+    if (kind === "hannah") backend = createHannahBackend(base ?? "", process.env.NEXT_PUBLIC_WS_URL);
+    else if (base) backend = createLiveBackend(base);
+    else backend = createMockBackend();
   }
   return backend;
 }

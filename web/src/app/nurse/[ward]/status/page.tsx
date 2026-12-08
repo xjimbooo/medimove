@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { ConnectionBar, DemoFooter, SmsBanner, TopBar, WardPill } from "@/components/ui";
 import { expiringUnused, fmtTime, runoutLabel, shortBeforeDelivery } from "@/lib/derive";
 import { useStore } from "@/lib/store";
@@ -18,7 +18,8 @@ const taskStatusText = {
 function WardStatus() {
   const wardId = decodeURIComponent(String(useParams().ward));
   const saved = useSearchParams().get("saved");
-  const { wards, alerts, tasks, pending, now } = useStore();
+  const { wards, alerts, tasks, pending, now, acceptCount, online } = useStore();
+  const [accepting, setAccepting] = useState(false);
   const ward = wards.find((w) => w.id === wardId);
   const waiting = pending.filter((p) => p.kind === "count" && p.payload.wardId === wardId);
   const alert = alerts.find((a) => a.wardId === wardId);
@@ -47,7 +48,7 @@ function WardStatus() {
           Count of {latestWaiting.payload.qty} saved on this phone at {fmtTime(latestWaiting.payload.ts)}. It will be sent when the signal returns. Figures below are the last synced ones.
         </div>
       ) : (
-        saved && <div className="notice notice-ok">✓ Count saved and sent.</div>
+        saved && ward.pendingCount == null && <div className="notice notice-ok">✓ Count saved and sent.</div>
       )}
 
       {alert && short > 0 && <SmsBanner alert={alert} />}
@@ -73,10 +74,41 @@ function WardStatus() {
           <div className="notice notice-exp">⏳ {expiring} sets will expire unused in {ward.expiringInDays} days.</div>
         )}
         {short === 0 && expiring === 0 && <div className="notice notice-ok">✓ Enough stock until the next delivery.</div>}
+        {ward.unusualUsage && <div className="notice notice-exp">Usage tonight is unusually high for this ward.</div>}
+        {ward.forecastNote && <div className="muted">Runs out: {ward.forecastNote}</div>}
         <div className="muted">
-          Last counted {fmtTime(ward.lastCountedAt)} · {ward.lastCountSource === "ai" ? "AI photo count, confirmed by nurse" : "typed count"}
+          Last counted {fmtTime(ward.lastCountedAt)}
+          {ward.lastCountSource === "ai" ? " · AI photo count, confirmed by nurse" : ward.lastCountSource === "manual" ? " · typed count" : ""}
         </div>
       </section>
+
+      {ward.pendingCount != null && (
+        <section className="card urgent" aria-label="Needs check">
+          <strong style={{ fontSize: 18 }}>Needs check</strong>
+          <div>
+            You counted <strong>{ward.pendingCount}</strong>, the record says <strong>{ward.onHand}</strong>. Recount the shelf.
+            If your count is right, update the record.
+          </div>
+          {acceptCount && (
+            <button
+              type="button"
+              className="btn btn-primary btn-xl"
+              disabled={accepting || !online}
+              onClick={async () => {
+                setAccepting(true);
+                try {
+                  await acceptCount(ward.id);
+                } finally {
+                  setAccepting(false);
+                }
+              }}
+            >
+              Recount matches: set record to {ward.pendingCount}
+            </button>
+          )}
+          <Link href={`/nurse/${encodeURIComponent(ward.id)}`} className="btn btn-secondary btn-block">Count again</Link>
+        </section>
+      )}
 
       {incoming && (
         <section className={`card ${incoming.status === "delivered" ? "done" : ""}`} aria-label="Transfer">

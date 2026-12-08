@@ -1,10 +1,10 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { getBackend, NetworkError, RejectedError, type LinkState } from "./api";
-import { deviceId, uid } from "./derive";
+import { getBackend, NetworkError, RejectedError, type DemoControl, type LinkState } from "./api";
+import { deviceId, fmtTime, uid } from "./derive";
 import { addToOutbox, listOutbox, markAttempt, removeFromOutbox, type OutboxItem } from "./outbox";
-import type { Alert, CountInput, LiveMessage, TaskEventInput, TransferTask, VisionResult, Ward, WardId } from "./types";
+import type { Alert, AuditEvent, CountInput, LiveMessage, TaskEventInput, TransferTask, VisionResult, Ward, WardId } from "./types";
 
 export interface TaskView extends TransferTask {
   /** True when this status comes from an action saved on the phone but not yet synced. */
@@ -22,6 +22,7 @@ interface Ctx {
   pending: OutboxItem[];
   lastSyncAt: string | null;
   rejected: string[];
+  clearRejected(): void;
   wards: Ward[];
   alerts: Alert[];
   tasks: TaskView[];
@@ -35,11 +36,29 @@ interface Ctx {
   approveTask(taskId: string, approvedBy: string): Promise<void>;
   /** Mock mode only: replay the Ward B spike from the dashboard. */
   replaySpike: (() => Promise<void>) | null;
+  /** Backend's audit log (empty when the backend has none). */
+  events: AuditEvent[];
+  /** Confirm a recount that differed from the record. Null when the backend has no such step. */
+  acceptCount: ((wardId: WardId) => Promise<void>) | null;
+  demoControls: DemoControl[];
+  runDemoControl: ((action: string) => Promise<void>) | null;
+  canReset: boolean;
 }
 
 const StoreCtx = createContext<Ctx | null>(null);
 
 const SNAPSHOT_KEY = "medimove-snapshot-v1";
+
+/**
+ * Sort key for the outbox: real time to the millisecond plus a counter, so actions are always
+ * sent in the order they were made. (The story clock can give two scans the same minute, and a
+ * backend that checks scan order would refuse the later one if they went out swapped.)
+ */
+let queueSeq = 0;
+function queueOrder(): string {
+  queueSeq = (queueSeq + 1) % 1_000_000;
+  return `${new Date().toISOString()}#${String(queueSeq).padStart(6, "0")}`;
+}
 const HEARTBEAT_PREFIX = "medimove-hb-";
 
 /**
@@ -87,6 +106,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [wards, setWards] = useState<Ward[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [rawTasks, setRawTasks] = useState<TransferTask[]>([]);
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [demoControls, setDemoControls] = useState<DemoControl[]>([]);
 
   // `ready` stays false until this tab has read its saved simulated-offline flag,
   // so a reload while "offline" never sends queued scans by accident.
@@ -101,10 +122,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     if (!onlineRef.current) return;
     try {
-      const [w, a, t] = await Promise.all([api.getWards(), api.getAlerts(), api.getTasks()]);
+      const [w, a, t, e, c] = await Promise.all([
+        api.getWards(),
+        api.getAlerts(),
+        api.getTasks(),
+        api.getEvents ? api.getEvents() : Promise.resolve([]),
+        api.demoControls ? api.demoControls() : Promise.resolve([]),
+      ]);
       setWards(w);
       setAlerts(a);
       setRawTasks(t);
+      setEvents(e);
+      setDemoControls(c);
       setLoaded(true);
     } catch {
       /* keep what we have; the connection bar shows the state */
@@ -261,11 +290,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const submitCount = useCallback(
-    (input: CountInput) => enqueue({ id: input.id, kind: "count", payload: input, createdAt: input.ts, attempts: 0 }),
+    (input: CountInput) => enqueue({ id: input.id, kind: "count", payload: input, createdAt: queueOrder(), attempts: 0 }),
     [enqueue],
   );
   const submitTaskEvent = useCallback(
-    (input: TaskEventInput) => enqueue({ id: input.id, kind: "task_event", payload: input, createdAt: input.ts, attempts: 0 }),
+    (input: TaskEventInput) => {
+      // Note the phone's own time on scans made without signal; the backend logs it.
+      const payload = onlineRef.current ? input : { ...input, offlineTime: fmtTime(new Date().toISOString()) };
+      return enqueue({ id: input.id, kind: "task_event", payload, createdAt: queueOrder(), attempts: 0 });
+    },
     [enqueue],
   );
 
@@ -294,6 +327,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ? async () => {
             if (!onlineRef.current) throw new NetworkError("No connection");
             await api.replaySpike!();
+            await refresh();
+          }
+        : null,
+    [api, refresh],
+  );
+
+  const acceptCount = useMemo(
+    () =>
+      api.acceptCount
+        ? async (wardId: WardId) => {
+            if (!onlineRef.current) throw new NetworkError("No connection");
+            await api.acceptCount!(wardId);
+            await refresh();
+          }
+        : null,
+    [api, refresh],
+  );
+
+  const runDemoControl = useMemo(
+    () =>
+      api.runDemoControl
+        ? async (action: string) => {
+            if (!onlineRef.current) throw new NetworkError("No connection");
+            await api.runDemoControl!(action);
             await refresh();
           }
         : null,
@@ -332,6 +389,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     pending,
     lastSyncAt,
     rejected,
+    clearRejected: () => setRejected([]),
     wards,
     alerts,
     tasks,
@@ -343,6 +401,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     resetDemo,
     approveTask,
     replaySpike,
+    events,
+    acceptCount,
+    demoControls,
+    runDemoControl,
+    canReset: !!api.reset,
   };
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
 }
