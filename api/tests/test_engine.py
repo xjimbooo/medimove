@@ -23,7 +23,8 @@ def story():
         2 / 24,
         [Batch("C1", 60, NOW + timedelta(days=14)), Batch("C2", 60, NOW + timedelta(days=90))],
     )
-    return store, a, b, c
+    d = ward("d", "Ward D", 4, [Batch("D1", 70, NOW + timedelta(days=45))])
+    return store, a, b, c, d
 
 
 def test_ward_b_runs_out_at_4am_and_is_24_short():
@@ -34,14 +35,15 @@ def test_ward_b_runs_out_at_4am_and_is_24_short():
 
 
 def test_ward_c_has_32_sets_expiring_unused():
-    _, _, _, c = story()
+    *_, c, _ = story()
     spare = engine.expiry_spare(c.batches, c.usage_per_hour, NOW)
     assert spare == {"C1": 32, "C2": 0}
 
 
 def test_recommends_32_sets_from_c_to_b():
-    store, a, b, c = story()
-    rec = engine.recommend(b, [store, a, b, c], NOW)
+    store, a, b, c, d = story()
+    # Ward D could also spare 24, but Ward C wins because its stock would otherwise expire.
+    rec = engine.recommend(b, [store, a, b, c, d], NOW)
     assert rec is not None
     assert (rec.from_id, rec.to_id, rec.batch_id, rec.qty, rec.expiry_rescue) == ("c", "b", "C1", 32, 32)
     assert "Ward B may run out at 4:00 AM" in rec.explanation
@@ -55,8 +57,17 @@ def test_after_transfer_ward_b_lasts_past_8am():
 
 
 def test_no_recommendation_when_ward_is_fine():
-    store, a, b, c = story()
-    assert engine.recommend(a, [store, a, b, c], NOW) is None
+    store, a, b, c, d = story()
+    assert engine.recommend(a, [store, a, b, c, d], NOW) is None
+    assert engine.recommend(d, [store, a, b, c, d], NOW) is None
+
+
+def test_without_expiring_stock_picks_ward_that_can_spare_most():
+    store, a, b, _, d = story()
+    # Ward A can safely give 26 (60 - 3x8 - 10), Ward D 28 (70 - 4x8 - 10).
+    rec = engine.recommend(b, [store, a, b, d], NOW)
+    assert rec is not None
+    assert (rec.from_id, rec.qty, rec.expiry_rescue) == ("d", 24, 0)
 
 
 def test_says_no_to_unsafe_donor_and_uses_central_store():

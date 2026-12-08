@@ -1,4 +1,4 @@
-"""Demo data: one night shift, IV drip sets, a central store and three wards.
+"""Demo data: one night shift, IV drip sets, a central store and four wards.
 
 All people and figures are made up for the demo.
 """
@@ -18,6 +18,7 @@ LOCATIONS = [
     ("ward-a", "Ward A", "ward", 300, 80, 3, 10),
     ("ward-b", "Ward B", "ward", 540, 80, 2, 10),
     ("ward-c", "Ward C", "ward", 540, 320, 2 / 24, 10),  # 2 a day
+    ("ward-d", "Ward D", "ward", 300, 320, 4, 10),
 ]
 
 # (id, location_id, qty, days_to_expiry)
@@ -27,6 +28,7 @@ BATCHES = [
     ("B-201", "ward-b", 64, 90),
     ("C-301", "ward-c", 60, 14),  # will mostly expire unused
     ("C-302", "ward-c", 60, 90),
+    ("D-401", "ward-d", 70, 45),
 ]
 
 # Ward B's demand spike: the shelf photo shows 40 left, and usage jumps to 8 an hour.

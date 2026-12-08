@@ -59,7 +59,7 @@ def test_full_demo_flow(client):
     assert ward(snap, "ward-c")["expiring_unused"] == 0
     imp = snap["impact"]
     assert imp["environmental"]["sets_rescued"] == 32
-    assert imp["social"] == {"wards_covered": 3, "wards_total": 3}
+    assert imp["social"] == {"wards_covered": 4, "wards_total": 4}
     assert imp["governance"] == {"approved": 1, "handovers_scanned": 2, "handovers_expected": 2}
     rows = {r["measure"]: (r["before"], r["after"]) for r in imp["comparison"]}
     assert rows["Ward B stock lasts until"][0] == "4:00 AM"
