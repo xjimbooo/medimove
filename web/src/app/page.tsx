@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, API_URL } from "@/lib/api";
 
@@ -28,6 +29,9 @@ export default function Home() {
         ) : (
           <span className="status">checking…</span>
         )}
+      </p>
+      <p>
+        <Link href="/dashboard">Supervisor dashboard →</Link>
       </p>
     </main>
   );
