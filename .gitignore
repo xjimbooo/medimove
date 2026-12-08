@@ -1,19 +1,6 @@
-# Dependencies and build output
 node_modules/
 .next/
-out/
-*.tsbuildinfo
-next-env.d.ts
-
-# Secrets and local settings
 .env
-.env*.local
-.claude/
-
-# OS / editor
-.DS_Store
-Thumbs.db
-~$*.docx
-
-# Python environment for running the backend locally
-.venv-backend/
+.env.local
+.venv*/
+__pycache__/
