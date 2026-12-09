@@ -152,3 +152,36 @@ def test_two_screens_sending_the_same_change_at_once_take_one_set(client):
         results = list(pool.map(lambda _: client.post("/drip/change", headers=NURSE, json=body).json(), range(4)))
     assert sum(r["new"] for r in results) == 1 and len({r["movement_id"] for r in results}) == 1
     assert iv_at(client, "WARD-A") == before - 1
+
+
+def qty_at(client, code, sku):
+    return sum(r["qty"] for r in client.get("/stock").json() if r["location_code"] == code and r["sku"] == sku)
+
+
+def test_drip_change_takes_one_set_and_one_bag(client):
+    loc = next(l for l in client.get("/locations").json() if l["code"] == "WARD-B")
+    story = client.get("/demo").json()["story_id"]
+    sets, bags = iv_at(client, "WARD-B"), qty_at(client, "WARD-B", "FL-002")
+    body = {"location_id": loc["id"], "bed": "04", "key": "bag-B-04-0", "story_id": story, "fluid_sku": "FL-002"}
+    assert client.post("/drip/change", headers=NURSE, json=body).json()["new"] is True
+    assert iv_at(client, "WARD-B") == sets - 1 and qty_at(client, "WARD-B", "FL-002") == bags - 1
+    # The screen retried: nothing more is taken.
+    assert client.post("/drip/change", headers=NURSE, json=body).json()["new"] is False
+    assert iv_at(client, "WARD-B") == sets - 1 and qty_at(client, "WARD-B", "FL-002") == bags - 1
+
+
+def test_drip_change_is_both_or_neither(client):
+    """The theatre keeps no Dextrose 5%: the change fails and the drip set isn't taken either."""
+    loc = next(l for l in client.get("/locations").json() if l["code"] == "OT")
+    story = client.get("/demo").json()["story_id"]
+    sets = iv_at(client, "OT")
+    body = {"location_id": loc["id"], "bed": "01", "key": "bag-OT-01-0", "story_id": story, "fluid_sku": "FL-004"}
+    assert client.post("/drip/change", headers=NURSE, json=body).status_code == 409
+    assert iv_at(client, "OT") == sets
+
+
+def test_drip_change_only_takes_iv_fluid_as_the_bag(client):
+    loc = next(l for l in client.get("/locations").json() if l["code"] == "WARD-A")
+    story = client.get("/demo").json()["story_id"]
+    body = {"location_id": loc["id"], "bed": "02", "key": "bag-A-02-0", "story_id": story, "fluid_sku": "IV-002"}
+    assert client.post("/drip/change", headers=NURSE, json=body).status_code == 409

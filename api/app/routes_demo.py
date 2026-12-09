@@ -93,6 +93,7 @@ class DripChange(BaseModel):
     bed: str = Field(min_length=1, max_length=10)
     key: str = Field(min_length=4, max_length=50)
     story_id: str = Field(min_length=1, max_length=40)
+    fluid_sku: str | None = Field(default=None, max_length=20)
 
 
 @router.post("/drip/change", tags=["dripometer"])
@@ -100,8 +101,8 @@ def drip_change(
     body: DripChange, db: DB,
     actor: Annotated[Actor, Depends(require("nurse", "supervisor", "admin", to="record a drip-set change"))],
 ) -> dict[str, Any]:
-    """Record one IV drip set used for a bed's change (counted once per key)."""
-    m, new = demo.drip_set_change(db, actor, body.location_id, body.bed, body.key, body.story_id)
+    """Record a bed's drip change: one IV drip set and one bag of its fluid (counted once per key)."""
+    m, new = demo.drip_set_change(db, actor, body.location_id, body.bed, body.key, body.story_id, body.fluid_sku)
     db.commit()
     return {"movement_id": m.id, "new": new}
 

@@ -8,7 +8,7 @@ def test_health(client):
 
 def test_summary_shows_every_status_from_the_seed(client):
     s = client.get("/summary").json()
-    assert s["items"] == 30
+    assert s["items"] == 35
     assert s["locations"] == 8
     for status in ("out", "expired", "low", "expiring", "good"):
         assert s["status_counts"][status] > 0, status

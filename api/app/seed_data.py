@@ -57,6 +57,12 @@ ITEMS = [
     ("SP-001", "Blood collection tube EDTA", "Specimen", "each", 1, 0.60, 1, 15, 540, ("ward", "icu", "emergency")),
     ("SP-002", "Specimen container 60 ml", "Specimen", "each", 1, 0.40, 1, 6, 1095, None),
     ("SP-003", "Blood glucose test strip (box 50)", "Specimen", "box", 50, 38.00, 2, 1, 540, ("ward", "icu", "emergency")),
+    # IV fluid bags: one is used each time a patient's drip is changed (see the dripometer).
+    ("FL-001", "Normal saline 0.9% 500 mL", "IV fluids", "bag", 1, 3.20, 2, 6, 730, ("ward", "icu", "emergency", "theatre")),
+    ("FL-002", "Normal saline 0.9% 1 L", "IV fluids", "bag", 1, 4.50, 2, 8, 730, ("ward", "icu", "emergency", "theatre")),
+    ("FL-003", "Hartmann's solution 1 L", "IV fluids", "bag", 1, 5.50, 2, 5, 730, ("ward", "icu", "emergency", "theatre")),
+    ("FL-004", "Dextrose 5% 500 mL", "IV fluids", "bag", 1, 3.80, 2, 3, 730, ("ward", "icu", "emergency")),
+    ("FL-005", "Dextrose saline 1 L", "IV fluids", "bag", 1, 5.00, 2, 3, 730, ("ward", "icu", "emergency")),
 ]
 
 # Days of stock a location holds: below MIN_DAYS is low, PAR_DAYS is the top-up target.

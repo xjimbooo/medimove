@@ -9,8 +9,9 @@ import { useApi } from "@/lib/useApi";
 
 /*
  * Dripometer monitoring (simulated). Each ward's IV drips are simulated on this screen: one interval,
- * every 2 seconds, each tick = 1 simulated minute. The IV drip-set stock is real: it comes from the
- * stock ledger, and a drip-set change is recorded there (POST /drip/change, counted once per key).
+ * every 2 seconds, each tick = 1 simulated minute. The stock is real: IV drip sets and IV fluid bags come
+ * from the stock ledger. When a bed's bag runs low a task is raised; when the nurse marks it done, one
+ * drip set and one bag of that fluid are used through the ledger (POST /drip/change, once per key).
  *
  * Changing the situation, or restarting the demo story, remounts the simulation (a new React key):
  * the old interval is cleared and every bed, alert and task starts fresh.
@@ -28,11 +29,20 @@ const SITUATIONS: Record<Situation, string> = {
   busy: "Busy Ward B",
   occlusion: "Occlusion in Ward C",
 };
-const FLUIDS = ["Normal saline 0.9%", "Hartmann's", "Dextrose 5%", "Dextrose saline", "Ringer's lactate"];
+/** The IV fluid bags in the catalogue (api/app/seed_data.py, category "IV fluids"). */
+type Fluid = { sku: string; name: string; ml: number };
+const FLUIDS: Fluid[] = [
+  { sku: "FL-001", name: "Normal saline 0.9%", ml: 500 },
+  { sku: "FL-002", name: "Normal saline 0.9%", ml: 1000 },
+  { sku: "FL-003", name: "Hartmann's solution", ml: 1000 },
+  { sku: "FL-004", name: "Dextrose 5%", ml: 500 },
+  { sku: "FL-005", name: "Dextrose saline", ml: 1000 },
+];
 
 type Status = "ok" | "warn" | "bad";
 type Bed = {
   bed: string;
+  sku: string; // the fluid bag in the catalogue
   fluid: string;
   bagMl: number;
   leftMl: number;
@@ -42,7 +52,17 @@ type Bed = {
   alerted: boolean;
   episode: number;
 };
-type Task = { id: string; wardId: number; ward: string; bed: string; text: string; note: string | null };
+type Task = {
+  id: string;
+  wardId: number;
+  ward: string;
+  bed: string;
+  sku: string;
+  text: string;
+  detail: string;
+  note: string | null;
+  busy: boolean;
+};
 type Sim = Record<number, Bed[]>;
 
 // ---------------------------------------------------------------- helpers
@@ -83,13 +103,15 @@ function bedLabel(b: Bed) {
 
 const worst = (a: Status, b: Status): Status => (a === "bad" || b === "bad" ? "bad" : a === "warn" || b === "warn" ? "warn" : "ok");
 
-function newBeds(seed: string, ward: StockRow, situation: Situation): Bed[] {
+function newBeds(seed: string, ward: StockRow, situation: Situation, stocked: Fluid[]): Bed[] {
   const r = rng(seed);
+  const fluids = stocked.length ? stocked : FLUIDS;
   const code = ward.location_code;
   const busy = situation === "busy" && code === "WARD-B";
   const n = busy ? 7 : 3 + Math.floor(r() * 3);
   return Array.from({ length: n }, (_, i) => {
-    const bagMl = r() < 0.5 ? 500 : 1000;
+    const fluid = fluids[Math.floor(r() * fluids.length)];
+    const bagMl = fluid.ml;
     const target = 20 + Math.round(r() * 5) * 5; // 20-45 drops/min
     // Each situation has a bed or two close to the end, so a change comes up within a minute or two.
     let left = 0.3 + r() * 0.65;
@@ -98,7 +120,8 @@ function newBeds(seed: string, ward: StockRow, situation: Situation): Bed[] {
     const occluded = situation === "occlusion" && code === "WARD-C" && i === 1;
     return {
       bed: String(i + 1).padStart(2, "0"),
-      fluid: FLUIDS[Math.floor(r() * FLUIDS.length)],
+      sku: fluid.sku,
+      fluid: fluid.name,
       bagMl,
       leftMl: Math.round(bagMl * left),
       target,
@@ -179,6 +202,7 @@ export function DripMonitor() {
       simKey={key}
       story={story}
       wards={wards}
+      stock={stock.data ?? []}
       situation={situation}
       onSituation={setSituation}
       onRestart={() => setRun((n) => n + 1)}
@@ -190,6 +214,7 @@ function DripBoard({
   simKey,
   story,
   wards,
+  stock,
   situation,
   onSituation,
   onRestart,
@@ -197,18 +222,26 @@ function DripBoard({
   simKey: string;
   story: string;
   wards: StockRow[];
+  stock: StockRow[];
   situation: Situation;
   onSituation: (s: Situation) => void;
   onRestart: () => void;
 }) {
   const { role } = useRole();
+  // Fluid bags each ward stocks, from the ledger: a bed only gets a fluid its ward keeps.
+  const qtyAt = (wardId: number, sku: string) =>
+    stock.find((r) => r.location_id === wardId && r.sku === sku)?.qty ?? 0;
+  const fluidRows = (wardId: number) => stock.filter((r) => r.location_id === wardId && r.sku.startsWith("FL-"));
+  const stockedAt = (wardId: number) => FLUIDS.filter((f) => fluidRows(wardId).some((r) => r.sku === f.sku && r.par_qty !== null));
+  const stockedRef = useRef(stockedAt);
+  stockedRef.current = stockedAt;
   const [onlyAlerts, setOnlyAlerts] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   // Beds are built before the first paint, so a new situation never flashes empty cards.
   const simRef = useRef<Sim>({});
   const [sim, setSim] = useState<Sim>(() => {
     const first: Sim = {};
-    for (const w of wards) first[w.location_id] = newBeds(`${simKey}:${w.location_code}`, w, situation);
+    for (const w of wards) first[w.location_id] = newBeds(`${simKey}:${w.location_code}`, w, situation, stockedAt(w.location_id));
     simRef.current = first;
     return copy(first);
   });
@@ -221,27 +254,16 @@ function DripBoard({
 
   wardsRef.current = wards;
 
-  // Record the drip-set change in the ledger: one IV set from the ward's stock.
-  const recordChange = useCallback(
-    (wardId: number, ward: string, bed: string, episode: number) => {
-      const id = `${shortHash(simKey)}-${wardId}-${bed}-${episode}`;
-      setTasks((t) => [...t, { id, wardId, ward, bed, text: `Change IV drip set – ${ward}, Bed ${bed}`, note: null }]);
-      setAlert(`Change IV drip set – ${ward}, Bed ${bed}`);
-      api("/drip/change", {
-        method: "POST",
-        // The story this simulation belongs to: the API refuses a change from a story that has restarted.
-        body: JSON.stringify({ location_id: wardId, bed, key: id, story_id: story }),
-        headers: actorHeaders(roleRef.current),
-      }).catch((e: Error) =>
-        setTasks((t) =>
-          // The story restarted under us: this simulation is about to be replaced, drop the task quietly.
-          e.message.includes("story has restarted")
-            ? t.filter((x) => x.id !== id)
-            : t.map((x) => (x.id === id ? { ...x, note: `Not taken from stock: ${e.message}` } : x)),
-        ),
-      );
+  // A bed is nearly empty: raise the task. Stock is only used when the nurse marks it done.
+  const raiseTask = useCallback(
+    (wardId: number, ward: string, b: Bed) => {
+      const id = `${shortHash(simKey)}-${wardId}-${b.bed}-${b.episode}`;
+      const text = `Change IV drip set – ${ward}, Bed ${b.bed}`;
+      const detail = `1 drip set + 1 × ${b.fluid} ${b.bagMl >= 1000 ? `${b.bagMl / 1000} L` : `${b.bagMl} mL`}`;
+      setTasks((t) => [...t, { id, wardId, ward, bed: b.bed, sku: b.sku, text, detail, note: null, busy: false }]);
+      setAlert(text);
     },
-    [simKey, story],
+    [simKey],
   );
 
   // The one interval. Side effects happen here, never inside a state updater.
@@ -250,15 +272,16 @@ function DripBoard({
     const id = setInterval(() => {
       const current = simRef.current;
       for (const w of wardsRef.current) {
-        if (!current[w.location_id]) current[w.location_id] = newBeds(`${simKey}:${w.location_code}`, w, situation);
+        if (!current[w.location_id])
+          current[w.location_id] = newBeds(`${simKey}:${w.location_code}`, w, situation, stockedRef.current(w.location_id));
         for (const b of current[w.location_id]) {
-          if (step(b, r, situation, w.location_code)) recordChange(w.location_id, wardName(w), b.bed, b.episode);
+          if (step(b, r, situation, w.location_code)) raiseTask(w.location_id, wardName(w), b);
         }
       }
       setSim(copy(current));
     }, TICK_MS);
     return () => clearInterval(id);
-  }, [simKey, situation, recordChange]);
+  }, [simKey, situation, raiseTask]);
 
   // Wards that only arrive after the first paint (first page load) get their beds straight away.
   const wardIds = wards.map((w) => w.location_id).join(",");
@@ -266,7 +289,7 @@ function DripBoard({
     let added = false;
     for (const w of wardsRef.current) {
       if (!simRef.current[w.location_id]) {
-        simRef.current[w.location_id] = newBeds(`${simKey}:${w.location_code}`, w, situation);
+        simRef.current[w.location_id] = newBeds(`${simKey}:${w.location_code}`, w, situation, stockedRef.current(w.location_id));
         added = true;
       }
     }
@@ -280,23 +303,43 @@ function DripBoard({
     return () => clearTimeout(t);
   }, [alert]);
 
-  const done = (task: Task) => {
-    // New drip set and bag fitted: the bed starts a fresh bag.
-    const beds = simRef.current[task.wardId];
-    const b = beds?.find((x) => x.bed === task.bed);
+  const done = async (task: Task) => {
+    setTasks((t) => t.map((x) => (x.id === task.id ? { ...x, busy: true, note: null } : x)));
+    try {
+      // One drip set and one bag of the patient's fluid, used from the ward's stock through the ledger.
+      // The story id: the API refuses a change from a story that has restarted.
+      await api("/drip/change", {
+        method: "POST",
+        body: JSON.stringify({ location_id: task.wardId, bed: task.bed, key: task.id, story_id: story, fluid_sku: task.sku }),
+        headers: actorHeaders(roleRef.current),
+      });
+    } catch (e) {
+      const msg = (e as Error).message;
+      setTasks((t) =>
+        msg.includes("story has restarted")
+          ? t.filter((x) => x.id !== task.id) // about to be replaced by the new story's simulation
+          : t.map((x) => (x.id === task.id ? { ...x, busy: false, note: `Can't change: ${msg}` } : x)),
+      );
+      return; // no stock, no new bag: the bed stays as it is
+    }
+    // New set and bag fitted: the bed starts a fresh bag.
+    const b = simRef.current[task.wardId]?.find((x) => x.bed === task.bed);
     if (b) {
       b.leftMl = b.bagMl;
       b.alerted = false;
       b.episode += 1;
       b.rate = b.target;
       b.occludedFor = 0;
+      setSim(copy(simRef.current));
     }
     setTasks((t) => t.filter((x) => x.id !== task.id));
   };
 
   const cards = wards.map((w) => {
     const beds = sim[w.location_id] ?? [];
-    const lowStock = w.min_qty !== null && w.qty < w.min_qty;
+    const bags = fluidRows(w.location_id);
+    const lowBags = bags.some((r) => r.min_qty !== null && r.qty < r.min_qty);
+    const lowStock = (w.min_qty !== null && w.qty < w.min_qty) || lowBags;
     let status: Status = lowStock ? "bad" : "ok";
     const counts = { ok: 0, warn: 0, bad: 0 };
     for (const b of beds) {
@@ -307,7 +350,8 @@ function DripBoard({
     const flowing = beds.filter((b) => b.leftMl > 0);
     const avg = (f: (b: Bed) => number) => (flowing.length ? flowing.reduce((s, b) => s + f(b), 0) / flowing.length : 0);
     const openTasks = tasks.filter((t) => t.wardId === w.location_id).length;
-    return { w, beds, status, counts, lowStock, openTasks, avgRate: avg((b) => b.rate), avgTarget: avg((b) => b.target), avgLeft: avg((b) => b.leftMl / b.bagMl) };
+    const bagCount = bags.reduce((n, r) => n + r.qty, 0);
+    return { w, beds, status, counts, lowStock, lowBags, bagCount, openTasks, avgRate: avg((b) => b.rate), avgTarget: avg((b) => b.target), avgLeft: avg((b) => b.leftMl / b.bagMl) };
   });
   const shown = onlyAlerts ? cards.filter((c) => c.status === "bad" || c.openTasks > 0) : cards;
   const picked = cards.find((c) => c.w.location_id === open);
@@ -388,9 +432,13 @@ function DripBoard({
               </div>
               <div className="drip-foot small">
                 <span>Avg left {Math.round(c.avgLeft * 100)}%</span>
-                <span className={c.lowStock ? "bad strong" : undefined}>
-                  IV drip sets: {c.w.qty}
+                <span className={c.w.min_qty !== null && c.w.qty < c.w.min_qty ? "bad strong" : undefined}>
+                  Drip sets {c.w.qty}
                   {c.w.min_qty !== null && ` (min ${c.w.min_qty})`}
+                </span>
+                <span className={c.lowBags ? "bad strong" : undefined}>
+                  Fluid bags {c.bagCount}
+                  {c.lowBags && " (low)"}
                 </span>
               </div>
             </button>
@@ -404,7 +452,7 @@ function DripBoard({
             <div>
               <strong>{picked.w.location_name}</strong>
               <span className={`drip-badge ${picked.status}`}>{picked.beds.length} beds</span>
-              {picked.lowStock && <span className="drip-badge bad">Drip-set stock below minimum</span>}
+              {picked.lowStock && <span className="drip-badge bad">Drip-set or fluid stock below minimum</span>}
             </div>
             <button className="icon-btn plain" aria-label="Close beds" onClick={() => setOpen(null)}>
               <X size={16} />
@@ -427,7 +475,7 @@ function DripBoard({
                   <tr key={b.bed}>
                     <td className="strong">{b.bed}</td>
                     <td>
-                      {b.fluid} <span className="muted small">{b.bagMl} mL</span>
+                      {b.fluid} <span className="muted small">{b.bagMl} mL · {qtyAt(picked.w.location_id, b.sku)} in ward</span>
                     </td>
                     <td>
                       <span className="drip-live">
@@ -454,17 +502,17 @@ function DripBoard({
       <div className="drip-tasks">
         <div className="map-sub">Tasks ({tasks.length})</div>
         {tasks.length === 0 ? (
-          <p className="muted small">No drip-set changes waiting.</p>
+          <p className="muted small">No drip changes waiting. Stock is used when a change is marked done.</p>
         ) : (
           <ul className="map-list">
             {tasks.map((t) => (
               <li key={t.id}>
                 <span>
-                  {t.text}
+                  {t.text} <span className="muted small">· {t.detail}</span>
                   {t.note && <span className="bad small"> · {t.note}</span>}
                 </span>
-                <button className="small-btn" onClick={() => done(t)}>
-                  <Check size={14} /> Done
+                <button className="small-btn" disabled={t.busy} onClick={() => done(t)}>
+                  <Check size={14} /> {t.busy ? "Changing…" : "Done"}
                 </button>
               </li>
             ))}

@@ -153,16 +153,21 @@ def delay(session: Session, transfer_id: int) -> Transfer:
 DRIP_SET = "IV-001"
 
 
-def drip_set_change(session: Session, actor: Actor, location_id: int, bed: str, key: str, story: str) -> tuple[Any, bool]:
-    """A nurse changes a patient's IV drip set: one IV administration set used from the ward's stock,
-    through the ledger. `key` makes it count once even if the screen sends it twice. `story` must be the
-    current demo story: a screen still running the previous story's simulation can't take stock."""
+FLUID_CATEGORY = "IV fluids"
+
+
+def drip_set_change(
+    session: Session, actor: Actor, location_id: int, bed: str, key: str, story: str, fluid_sku: str | None = None,
+) -> tuple[Any, bool]:
+    """A nurse changes a patient's drip: one IV administration set, and one bag of the patient's fluid,
+    used from the ward's stock through the ledger. Both or neither: if either is out of stock, nothing
+    is taken. `key` makes it count once even if the screen sends it twice. `story` must be the current
+    demo story: a screen still running the previous story's simulation can't take stock."""
     from app.models import Movement
     from app.operations import use
 
     if story != story_id(session):
         raise LedgerError("The demo story has restarted; this change belongs to the previous story.")
-
     key = f"DRIP:{key}"[:60]
     # Two screens (e.g. two open dashboards) send the same change at the same moment: take a lock on
     # the key for this transaction, so the second one waits and then finds the first one's record.
@@ -170,9 +175,15 @@ def drip_set_change(session: Session, actor: Actor, location_id: int, bed: str, 
     done = session.scalars(select(Movement).where(Movement.reference == key)).first()
     if done is not None:
         return done, False
-    item = session.scalars(select(Item).where(Item.sku == DRIP_SET)).one()
-    moves = use(session, actor, location_id, item.id, 1)
-    for m in moves:
-        m.reference = key
-        m.reason = f"IV drip set changed, bed {bed}"
+
+    skus = [DRIP_SET] + ([fluid_sku] if fluid_sku else [])
+    items = {i.sku: i for i in session.scalars(select(Item).where(Item.sku.in_(skus)))}
+    if fluid_sku and (fluid_sku not in items or items[fluid_sku].category != FLUID_CATEGORY):
+        raise LedgerError(f"{fluid_sku} is not an IV fluid in the catalogue.")
+    moves = []
+    for sku in skus:
+        for m in use(session, actor, location_id, items[sku].id, 1):
+            m.reference = key
+            m.reason = f"Drip changed, bed {bed}" + (" (new bag and set)" if fluid_sku else " (new set)")
+            moves.append(m)
     return moves[0], True
