@@ -38,14 +38,18 @@ npm install
 ## Run
 
 ```powershell
-api\.venv\Scripts\python -m uvicorn app.main:app --app-dir api --reload --port 8000
+api\.venv\Scripts\python -m uvicorn app.main:app --app-dir api --port 8000
 ```
+
+(No `--reload`: on this PC the reloader crashes the API. Restart it after changing API code.)
 
 ```powershell
 npm --prefix web run dev
 ```
 
-Open http://localhost:3000. API docs: http://localhost:8000/docs.
+Open http://localhost:3000. API docs: http://localhost:8000/docs. Phone screens (runner, nurse): http://localhost:3000/m. Screens update live over a WebSocket.
+
+The phone camera needs HTTPS (or localhost), so on a phone over plain http the scanner offers typed codes and demo labels instead. Lift mode on the phone screens simulates no signal: scans wait on the phone and send, with their original time, when it is switched off.
 
 ## Reset demo data
 

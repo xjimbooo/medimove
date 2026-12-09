@@ -101,6 +101,55 @@ export type Receipt = {
   warnings?: string[];
 };
 
+export type TransferStatus = "proposed" | "requested" | "approved" | "in_transit" | "received" | "rejected" | "cancelled";
+/** Status plus what in-transit runs really look like now. */
+export type TransferState = TransferStatus | "delayed" | "last_seen";
+
+export type TransferEvent = {
+  id: number;
+  kind: string;
+  zone: string | null;
+  note: string | null;
+  actor: string;
+  occurred_at: string;
+  recorded_at: string;
+  /** Sent from a phone's offline queue well after it happened. */
+  synced_late: boolean;
+};
+
+export type Transfer = {
+  id: number;
+  number: string;
+  kind: "request" | "top_up" | "rescue" | "planned";
+  status: TransferStatus;
+  state: TransferState;
+  state_detail: string;
+  item_id: number;
+  sku: string;
+  item_name: string;
+  unit: string;
+  qty: number;
+  from_id: number;
+  from_code: string;
+  from_name: string;
+  to_id: number;
+  to_code: string;
+  to_name: string;
+  reason: string | null;
+  requested_by: string;
+  requested_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  runner: string | null;
+  expected_minutes: number;
+  scanned_out_at: string | null;
+  received_at: string | null;
+  last_seen_zone: string | null;
+  last_seen_at: string | null;
+  events?: TransferEvent[];
+};
+
 export type MovementBrief = { id: number; kind: string; batch_id: number; qty: number; from: string | null; to: string | null };
 
 export type MovementRow = {

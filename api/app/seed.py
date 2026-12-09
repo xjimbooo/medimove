@@ -78,7 +78,7 @@ def run(session: Session) -> dict[str, int]:
     # Par levels: what each location should hold, from how much it typically uses.
     pars: dict[tuple[str, str], ParLevel] = {}
     for code, loc in locations.items():
-        if loc.kind == "store":
+        if loc.kind in ("store", "transit"):
             continue
         for sku, item in items.items():
             use, _, used_in, _ = specs[sku]
@@ -176,7 +176,9 @@ def run(session: Session) -> dict[str, int]:
             )
             if surge_left:
                 surge_left -= 1
-    session.execute(insert(UsageDaily), rows)
+    # One multi-row INSERT per chunk: pg8000 would otherwise send 18k rows one at a time.
+    for start in range(0, len(rows), 2000):
+        session.execute(insert(UsageDaily).values(rows[start : start + 2000]))
     session.commit()
 
     return {

@@ -28,7 +28,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
-LOCATION_KINDS = ("store", "ward", "theatre", "icu", "emergency")
+# "transit" is not a place: it holds stock a runner has scanned out and not yet scanned in,
+# so the ledger always knows where everything is.
+LOCATION_KINDS = ("store", "ward", "theatre", "icu", "emergency", "transit")
+TRANSIT_CODE = "IN-TRANSIT"
 MOVEMENT_KINDS = (
     "opening",  # starting stock when the system goes live
     "receive",  # from a supplier into a location
@@ -212,6 +215,76 @@ class ReceiptLine(Base):
 
     receipt: Mapped[Receipt] = relationship(back_populates="lines")
     batch: Mapped[Batch] = relationship()
+
+
+TRANSFER_KINDS = ("request", "top_up", "rescue", "planned")
+TRANSFER_STATUSES = ("proposed", "requested", "approved", "in_transit", "received", "rejected", "cancelled")
+EVENT_KINDS = ("requested", "proposed", "approved", "rejected", "cancelled", "accepted", "scan_out", "heartbeat", "scan_in")
+
+
+class Transfer(Base):
+    """Moving stock of one item from one location to another, with a person approving it.
+
+    Lifecycle: requested (or proposed by MediMove) -> approved -> in_transit (runner scanned out)
+    -> received (scanned in). Or rejected / cancelled before it leaves.
+    """
+
+    __tablename__ = "transfers"
+    __table_args__ = (
+        CheckConstraint(f"kind IN {TRANSFER_KINDS}", name="transfer_kind"),
+        CheckConstraint(f"status IN {TRANSFER_STATUSES}", name="transfer_status"),
+        CheckConstraint("qty > 0", name="transfer_qty_positive"),
+        CheckConstraint("from_location_id <> to_location_id", name="transfer_two_places"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
+    qty: Mapped[int] = mapped_column(Integer)
+    from_location_id: Mapped[int] = mapped_column(ForeignKey("locations.id"))
+    to_location_id: Mapped[int] = mapped_column(ForeignKey("locations.id"))
+    reason: Mapped[str | None] = mapped_column(Text)
+    requested_by: Mapped[str] = mapped_column(String(120))  # "Aina (nurse)"
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str | None] = mapped_column(String(120))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    runner: Mapped[str | None] = mapped_column(String(80))
+    expected_minutes: Mapped[int] = mapped_column(Integer, default=10)
+    scanned_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_seen_zone: Mapped[str | None] = mapped_column(String(80))
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    item: Mapped[Item] = relationship()
+    from_location: Mapped[Location] = relationship(foreign_keys=[from_location_id])
+    to_location: Mapped[Location] = relationship(foreign_keys=[to_location_id])
+    events: Mapped[list[TransferEvent]] = relationship(back_populates="transfer", order_by="TransferEvent.occurred_at")
+
+    @property
+    def number(self) -> str:
+        return f"TR-{self.id:05d}"
+
+
+class TransferEvent(Base):
+    """Something that happened to a transfer. Scans from phones carry the phone's own time, and a
+    client id so a scan replayed from the offline queue is only counted once."""
+
+    __tablename__ = "transfer_events"
+    __table_args__ = (CheckConstraint(f"kind IN {EVENT_KINDS}", name="transfer_event_kind"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    transfer_id: Mapped[int] = mapped_column(ForeignKey("transfers.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    zone: Mapped[str | None] = mapped_column(String(80))
+    note: Mapped[str | None] = mapped_column(Text)
+    actor: Mapped[str] = mapped_column(String(120))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    client_event_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+
+    transfer: Mapped[Transfer] = relationship(back_populates="events")
 
 
 class AuditLog(Base):

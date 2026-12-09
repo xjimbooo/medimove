@@ -20,6 +20,8 @@ LOCATIONS = [
     ("ICU", "Intensive Care Unit", "icu", 440, 360, 1.5),
     ("ED", "Emergency Department", "emergency", 260, 360, 1.8),
     ("OT", "Operating Theatre", "theatre", 80, 360, 1.0),
+    # Not a place: holds stock between a runner's scan out and scan in.
+    ("IN-TRANSIT", "In transit", "transit", 0, 0, 0.0),
 ]
 
 # (sku, name, category, unit, pack_size, unit_cost_rm, supplier_index, typical_use_per_day_in_a_ward,

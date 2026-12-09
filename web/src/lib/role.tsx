@@ -37,6 +37,14 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   return <RoleContext.Provider value={{ role, setRole }}>{children}</RoleContext.Provider>;
 }
 
+/**
+ * A fixed role for phone screens (/m/runner, /m/nurse). It isn't saved, so opening a phone screen
+ * in the same browser doesn't change who you are on the desktop screens.
+ */
+export function FixedRole({ role, children }: { role: Role; children: React.ReactNode }) {
+  return <RoleContext.Provider value={{ role, setRole: () => {} }}>{children}</RoleContext.Provider>;
+}
+
 export function useRole() {
   return useContext(RoleContext);
 }

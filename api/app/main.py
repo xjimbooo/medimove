@@ -1,13 +1,14 @@
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import clock, routes_ops, stock
+from app import clock, routes_ops, routes_transfers, stock
 from app.ledger import LedgerError
+from app.live import hub
 from app.config import settings
 from app.db import get_session
 from app.models import Batch, Item, Location, Movement, Supplier
@@ -25,6 +26,29 @@ app.add_middleware(
 DB = Annotated[Session, Depends(get_session)]
 
 app.include_router(routes_ops.router)
+app.include_router(routes_transfers.router)
+
+
+@app.middleware("http")
+async def tell_screens_after_changes(request: Request, call_next):
+    """After any successful write, every open screen refreshes (see app/live.py)."""
+    response = await call_next(request)
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and response.status_code < 400:
+        await hub.broadcast({"type": "changed", "path": request.url.path})
+    return response
+
+
+@app.websocket("/ws")
+async def live(ws: WebSocket) -> None:
+    await hub.join(ws)
+    try:
+        await ws.send_json({"type": "hello"})
+        while True:
+            await ws.receive_text()  # screens don't send anything; this waits for them to go
+    except WebSocketDisconnect:
+        pass
+    finally:
+        hub.leave(ws)
 
 
 @app.exception_handler(LedgerError)
@@ -50,10 +74,14 @@ def get_summary(db: DB) -> dict[str, Any]:
 
 
 @app.get("/locations")
-def list_locations(db: DB) -> list[dict[str, Any]]:
+def list_locations(db: DB, include_transit: bool = False) -> list[dict[str, Any]]:
+    """Real places. The "In transit" holding location is left out unless asked for."""
+    query = select(Location).where(Location.active).order_by(Location.id)
+    if not include_transit:
+        query = query.where(Location.kind != "transit")
     return [
         {"id": l.id, "code": l.code, "name": l.name, "kind": l.kind, "map_x": l.map_x, "map_y": l.map_y}
-        for l in db.scalars(select(Location).where(Location.active).order_by(Location.id))
+        for l in db.scalars(query)
     ]
 
 
@@ -97,7 +125,8 @@ def list_items(db: DB, q: str | None = None, category: str | None = None) -> lis
                 "barcode": item.barcode,
                 "supplier": item.default_supplier.name if item.default_supplier else None,
                 "store_qty": sum(r.usable(today) for r in rs if r.location.kind == "store"),
-                "ward_qty": sum(r.usable(today) for r in rs if r.location.kind != "store"),
+                "ward_qty": sum(r.usable(today) for r in rs if r.location.kind not in ("store", "transit")),
+                "in_transit_qty": sum(r.usable(today) for r in rs if r.location.kind == "transit"),
                 "expired_qty": sum(r.expired(today) for r in rs),
                 "short_locations": sum(1 for s in statuses if s in ("out", "low")),
                 "expiring_locations": sum(1 for s in statuses if s in ("expiring", "expired")),

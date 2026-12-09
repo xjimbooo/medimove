@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  ArrowLeftRight,
   Boxes,
+  Smartphone,
   LayoutDashboard,
   type LucideIcon,
   PackagePlus,
@@ -16,6 +18,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { longDate } from "@/lib/format";
+import { useLive } from "@/lib/live";
 import { ROLES, type Role, useRole } from "@/lib/role";
 
 type NavItem = { href: string; label: string; icon: LucideIcon; roles?: Role[] };
@@ -27,6 +30,7 @@ const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/stock", label: "Stock", icon: Table2 },
   { href: "/catalogue", label: "Catalogue", icon: Boxes },
+  { href: "/transfers", label: "Transfers", icon: ArrowLeftRight },
   { href: "/receiving", label: "Receiving", icon: PackagePlus, roles: STORE_ROLES },
   { href: "/issue", label: "Issue to ward", icon: Send, roles: STORE_ROLES },
   { href: "/use", label: "Record use", icon: Syringe, roles: ["nurse", "supervisor"] },
@@ -39,6 +43,7 @@ const TITLES: Record<string, string> = {
   "/dashboard": "Dashboard",
   "/stock": "Stock",
   "/catalogue": "Catalogue",
+  "/transfers": "Transfers",
   "/receiving": "Receiving",
   "/issue": "Issue to ward",
   "/use": "Record use",
@@ -53,8 +58,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [today, setToday] = useState<string>("");
   useEffect(() => setToday(longDate(new Date())), []);
 
+  const { connected } = useLive();
   const nav = NAV.filter((n) => !n.roles || n.roles.includes(role));
   const title = TITLES[`/${pathname.split("/")[1]}`] ?? "MediMove";
+
+  // Phone screens (/m/...) have their own full-screen layout.
+  if (pathname.startsWith("/m")) return <>{children}</>;
 
   return (
     <div className="shell">
@@ -71,6 +80,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
         </nav>
+        <Link href="/m" className="nav-item phone-link">
+          <Smartphone size={20} strokeWidth={1.8} />
+          Phone screens
+        </Link>
         <p className="sidebar-note">Hospital IMS · demo data</p>
       </aside>
 
@@ -78,7 +91,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <header className="topbar">
           <div>
             <h1>{title}</h1>
-            <div className="topbar-date">{today}</div>
+            <div className="topbar-date">
+              {today}
+              <span className={`pill ${connected ? "conn-live" : "conn-reconnecting"}`}>
+                {connected ? "Live" : "Reconnecting…"}
+              </span>
+            </div>
           </div>
           <div className="topbar-right">
             <label className="role-switch">

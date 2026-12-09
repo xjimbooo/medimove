@@ -124,7 +124,8 @@ def summary(session: Session) -> dict[str, Any]:
     expired_value = sum((r.item.unit_cost * r.expired(today) for r in all_rows), Decimal(0))
     return {
         "items": len({r.item.id for r in all_rows}),
-        "locations": len({r.location.id for r in all_rows}),
+        "locations": len({r.location.id for r in all_rows if r.location.kind != "transit"}),
+        "in_transit_qty": sum(r.usable(today) for r in all_rows if r.location.kind == "transit"),
         "stock_value_rm": float(value),
         "expired_value_rm": float(expired_value),
         "status_counts": {s: counts.get(s, 0) for s in STATUSES},
