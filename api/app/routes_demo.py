@@ -88,6 +88,24 @@ def delay(body: TransferRef, db: DB, actor: Presenter) -> dict[str, Any]:
     return tr.to_dict(t, with_events=True)
 
 
+class DripChange(BaseModel):
+    location_id: int
+    bed: str = Field(min_length=1, max_length=10)
+    key: str = Field(min_length=4, max_length=50)
+    story_id: str = Field(min_length=1, max_length=40)
+
+
+@router.post("/drip/change", tags=["dripometer"])
+def drip_change(
+    body: DripChange, db: DB,
+    actor: Annotated[Actor, Depends(require("nurse", "supervisor", "admin", to="record a drip-set change"))],
+) -> dict[str, Any]:
+    """Record one IV drip set used for a bed's change (counted once per key)."""
+    m, new = demo.drip_set_change(db, actor, body.location_id, body.bed, body.key, body.story_id)
+    db.commit()
+    return {"movement_id": m.id, "new": new}
+
+
 @router.get("/esg", tags=["reports"])
 def esg(db: DB) -> dict[str, Any]:
     return reports.esg(db)

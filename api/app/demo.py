@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app import clock, ledger, seed, transfers as tr
@@ -40,8 +40,15 @@ def load(session: Session) -> None:
     clock.load_offset(timedelta(seconds=(s.value or {}).get("offset_seconds", 0)) if s else timedelta(0))
 
 
+def story_id(session: Session) -> str:
+    """Changes on every restart, so screens with their own simulation (the dripometer) start over."""
+    s = session.get(Setting, "demo_story")
+    return str((s.value or {}).get("id", "initial")) if s else "initial"
+
+
 def state(session: Session) -> dict[str, Any]:
     return {
+        "story_id": story_id(session),
         "now": clock.now().isoformat(),
         "offset_minutes": round(clock.offset().total_seconds() / 60),
         "demo_time": clock.offset().total_seconds() > 0,
@@ -60,6 +67,7 @@ def restart(session: Session) -> None:
     seed.run(session)  # wipes every table, settings included
     set_mode(session, keep_mode)
     _save_offset(session)
+    session.add(Setting(key="demo_story", value={"id": clock.real_now().strftime("%Y%m%d%H%M%S%f")}))
     session.commit()
 
 
@@ -138,3 +146,33 @@ def delay(session: Session, transfer_id: int) -> Transfer:
     advance(session, 20)
     tr.record_event(session, RUNNER, t.id, kind="heartbeat", zone="Corridor, Level 2")
     return t
+
+
+# ---------------------------------------------------------------- dripometer
+
+DRIP_SET = "IV-001"
+
+
+def drip_set_change(session: Session, actor: Actor, location_id: int, bed: str, key: str, story: str) -> tuple[Any, bool]:
+    """A nurse changes a patient's IV drip set: one IV administration set used from the ward's stock,
+    through the ledger. `key` makes it count once even if the screen sends it twice. `story` must be the
+    current demo story: a screen still running the previous story's simulation can't take stock."""
+    from app.models import Movement
+    from app.operations import use
+
+    if story != story_id(session):
+        raise LedgerError("The demo story has restarted; this change belongs to the previous story.")
+
+    key = f"DRIP:{key}"[:60]
+    # Two screens (e.g. two open dashboards) send the same change at the same moment: take a lock on
+    # the key for this transaction, so the second one waits and then finds the first one's record.
+    session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": key})
+    done = session.scalars(select(Movement).where(Movement.reference == key)).first()
+    if done is not None:
+        return done, False
+    item = session.scalars(select(Item).where(Item.sku == DRIP_SET)).one()
+    moves = use(session, actor, location_id, item.id, 1)
+    for m in moves:
+        m.reference = key
+        m.reason = f"IV drip set changed, bed {bed}"
+    return moves[0], True

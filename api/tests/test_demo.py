@@ -103,3 +103,52 @@ def test_reports_as_json_and_csv(client, name):
 
 def test_unknown_report(client):
     assert client.get("/reports/nope").status_code == 404
+
+
+def iv_at(client, code):
+    return sum(r["qty"] for r in client.get("/stock").json() if r["location_code"] == code and r["sku"] == "IV-001")
+
+
+def test_drip_set_change_takes_one_set_once(client):
+    loc = next(l for l in client.get("/locations").json() if l["code"] == "WARD-B")
+    before = iv_at(client, "WARD-B")
+    story = client.get("/demo").json()["story_id"]
+    body = {"location_id": loc["id"], "bed": "03", "key": "test-B-03-1", "story_id": story}
+    first = client.post("/drip/change", headers=NURSE, json=body).json()
+    again = client.post("/drip/change", headers=NURSE, json=body).json()  # the screen retried
+    assert first["new"] is True and again["new"] is False and again["movement_id"] == first["movement_id"]
+    assert iv_at(client, "WARD-B") == before - 1
+    assert client.get("/esg").json()["governance"]["ledger_mismatches"] == 0
+
+
+def test_drip_set_change_needs_a_clinical_role(client):
+    loc = next(l for l in client.get("/locations").json() if l["code"] == "WARD-B")
+    store = {"X-Actor-Role": "storekeeper", "X-Actor-Name": "Store"}
+    story = client.get("/demo").json()["story_id"]
+    r = client.post("/drip/change", headers=store, json={"location_id": loc["id"], "bed": "01", "key": "test-B-01-1", "story_id": story})
+    assert r.status_code == 403
+
+
+def test_restart_gives_a_new_story_id_and_old_screens_cannot_take_stock(client):
+    first = client.post("/demo/restart", headers=SUPER).json()["story_id"]
+    second = client.post("/demo/restart", headers=SUPER).json()["story_id"]
+    assert first != second and client.get("/demo").json()["story_id"] == second
+    # A screen still simulating the previous story can't take a drip set from the new one.
+    loc = next(l for l in client.get("/locations").json() if l["code"] == "WARD-B")
+    before = iv_at(client, "WARD-B")
+    r = client.post("/drip/change", headers=NURSE, json={"location_id": loc["id"], "bed": "02", "key": "old-B-02-0", "story_id": first})
+    assert r.status_code == 409 and iv_at(client, "WARD-B") == before
+
+
+def test_two_screens_sending_the_same_change_at_once_take_one_set(client):
+    """Two dashboards open: both send the same drip-set change at the same moment."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    loc = next(l for l in client.get("/locations").json() if l["code"] == "WARD-A")
+    story = client.get("/demo").json()["story_id"]
+    before = iv_at(client, "WARD-A")
+    body = {"location_id": loc["id"], "bed": "01", "key": "twin-A-01-0", "story_id": story}
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(lambda _: client.post("/drip/change", headers=NURSE, json=body).json(), range(4)))
+    assert sum(r["new"] for r in results) == 1 and len({r["movement_id"] for r in results}) == 1
+    assert iv_at(client, "WARD-A") == before - 1

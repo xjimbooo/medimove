@@ -3,6 +3,7 @@
 import { Boxes, BrainCircuit, CalendarClock, CircleSlash, PackageX, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { DemoPanel } from "@/components/DemoPanel";
+import { DripMonitor } from "@/components/DripMonitor";
 import { EsgBoard } from "@/components/EsgBoard";
 import { LiveMap } from "@/components/LiveMap";
 import { StatusPill } from "@/components/StatusPill";
@@ -155,6 +156,8 @@ export default function DashboardPage() {
           <EsgBoard />
         </section>
       </div>
+
+      <DripMonitor />
 
       <DemoPanel />
     </>

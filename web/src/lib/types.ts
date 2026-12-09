@@ -350,7 +350,7 @@ export type Sms = { id: number; to_role: string; to_name: string; to_number: str
 
 // ---- Day 6: demo, ESG, reports
 
-export type DemoState = { now: string; offset_minutes: number; demo_time: boolean; forecast_mode: ForecastMethod };
+export type DemoState = { story_id: string; now: string; offset_minutes: number; demo_time: boolean; forecast_mode: ForecastMethod };
 
 export type Esg = {
   environmental: {
