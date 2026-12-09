@@ -1094,41 +1094,149 @@ button.big {
   grid-template-columns: 3fr 2fr;
   margin-top: 20px;
 }
-.live-map svg {
+.live-map > svg {
   width: 100%;
   height: auto;
   display: block;
+  overflow: visible;
 }
 .live-map .corridor {
-  stroke: var(--line);
-  stroke-width: 10;
+  stroke: #eceef1;
+  stroke-width: 12;
   stroke-linecap: round;
+}
+
+/* Rooms: fade in one by one, lift on hover, ring when picked. */
+.live-map .room-g {
+  cursor: pointer;
+  outline: none;
+  animation: room-in 0.5s ease-out both;
+}
+@keyframes room-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
 }
 .live-map .room {
   stroke-width: 2;
+  transition: stroke-width 0.15s, transform 0.15s;
+  transform-box: fill-box;
+  transform-origin: center;
 }
-.live-map .room.ok { fill: var(--ok-bg); stroke: var(--ok); }
-.live-map .room.warn { fill: var(--warn-bg); stroke: var(--warn); }
-.live-map .room.short,
-.live-map .room.out { fill: var(--bad-bg); stroke: var(--bad); }
-.live-map .room.short { animation: pulse 1.6s ease-in-out infinite; }
-.live-map .room.store { fill: var(--brand-bg); stroke: var(--brand); }
-@keyframes pulse { 50% { stroke-width: 5; } }
-.live-map .room-name { font-size: 13px; font-weight: 600; fill: var(--text); }
-.live-map .room-note { font-size: 11px; fill: var(--muted); }
+.live-map .room-g.hover .room,
+.live-map .room-g:focus-visible .room {
+  transform: scale(1.05);
+  stroke-width: 3;
+}
+.live-map .room-g.picked .room {
+  stroke-width: 4;
+}
+.live-map .room-g.ok .room { fill: var(--ok-bg); stroke: var(--ok); }
+.live-map .room-g.warn .room { fill: var(--warn-bg); stroke: var(--warn); }
+.live-map .room-g.short .room,
+.live-map .room-g.out .room { fill: var(--bad-bg); stroke: var(--bad); }
+.live-map .room-g.store .room { fill: var(--brand-bg); stroke: var(--brand); }
+.live-map .room-ring {
+  fill: none;
+  stroke: var(--bad);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ring 1.8s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes ring {
+  from { opacity: 0.7; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.25, 1.6); }
+}
+.live-map .room-name { font-size: 14px; font-weight: 700; fill: var(--text); pointer-events: none; }
+.live-map .room-note { font-size: 11px; fill: var(--muted); pointer-events: none; }
+.live-map .room-badge circle { fill: var(--bad); stroke: #fff; stroke-width: 2; }
+.live-map .room-g.warn .room-badge circle { fill: var(--warn); }
+.live-map .room-badge text { font-size: 11px; font-weight: 700; fill: #fff; pointer-events: none; }
+
+/* Routes: waiting = faint dots; on the way = marching dashes. */
+.live-map .route {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.live-map .route.waiting { stroke: #b8c2cc; stroke-dasharray: 2 8; }
+.live-map .route.in_transit { stroke: var(--info); stroke-dasharray: 10 8; animation: march 0.8s linear infinite; }
+.live-map .route.delayed { stroke: var(--warn); stroke-dasharray: 10 8; animation: march 1.6s linear infinite; }
+.live-map .route.last_seen { stroke: var(--muted); stroke-dasharray: 4 8; opacity: 0.6; }
+@keyframes march { to { stroke-dashoffset: -18; } }
+
+/* Runners glide to their place each second. */
+.live-map .runner {
+  cursor: pointer;
+  outline: none;
+  transition: transform 1s linear;
+}
 .live-map .runner-dot { fill: var(--info); }
 .live-map .runner-ring { fill: var(--info-bg); stroke: var(--info); stroke-width: 2; }
+.live-map .runner-pulse {
+  fill: var(--info);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse-dot 1.6s ease-out infinite;
+}
+@keyframes pulse-dot {
+  from { opacity: 0.35; transform: scale(0.6); }
+  to { opacity: 0; transform: scale(1.8); }
+}
 .live-map .runner.delayed .runner-dot { fill: var(--warn); }
 .live-map .runner.delayed .runner-ring { fill: var(--warn-bg); stroke: var(--warn); }
+.live-map .runner.delayed .runner-pulse { fill: var(--warn); }
 .live-map .runner.last_seen .runner-dot { fill: var(--muted); }
 .live-map .runner.last_seen .runner-ring { fill: #f1f1f1; stroke: var(--muted); stroke-dasharray: 4 3; }
-.live-map .runner-label { font-size: 11px; font-weight: 600; fill: var(--text); }
+.live-map .runner.last_seen .runner-pulse { animation: none; }
+.live-map .runner.picked .runner-ring { stroke-width: 4; }
+.live-map .runner-tag rect { fill: #fff; stroke: var(--line); }
+.live-map .runner-tag text { font-size: 11px; font-weight: 700; fill: var(--text); }
+.live-map .runner.delayed .runner-tag text { fill: var(--warn); }
+
 .legend { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
 .legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .legend .dot.ok { background: var(--ok); }
 .legend .dot.warn { background: var(--warn); }
 .legend .dot.short, .legend .dot.out { background: var(--bad); }
 .legend .dot.runner { background: var(--info); }
+.legend-hint { margin-left: auto; font-style: italic; }
+
+/* Details under the map for the clicked room or runner. */
+.map-detail {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: var(--card);
+  animation: detail-in 0.2s ease-out;
+}
+@keyframes detail-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.map-detail p { margin: 6px 0; }
+.map-detail-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.map-detail-head > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.map-sub { margin-top: 10px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.map-list { list-style: none; padding: 0; margin: 4px 0 8px; }
+.map-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.map-list li:last-child { border-bottom: 0; }
+.map-chip { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--bg); color: var(--muted); }
+.map-chip.ok { background: var(--ok-bg); color: var(--ok); }
+.map-chip.warn, .map-chip.run-delayed { background: var(--warn-bg); color: var(--warn); }
+.map-chip.short, .map-chip.out { background: var(--bad-bg); color: var(--bad); }
+.map-chip.store { background: var(--brand-bg); color: var(--brand); }
+.map-chip.run-in_transit { background: var(--info-bg); color: var(--info); }
+.warn-text { color: var(--warn); }
+
+@media (prefers-reduced-motion: reduce) {
+  .live-map *, .map-detail { animation: none !important; transition: none !important; }
+}
 
 .esg { display: grid; gap: 12px; }
 .esg-tile { border-radius: 14px; padding: 14px 16px; border: 1px solid var(--line); }
@@ -1156,4 +1264,51 @@ button.big {
 @media (max-width: 1100px) {
   .row.two.map-row { grid-template-columns: 1fr; }
   .scenes { grid-template-columns: 1fr 1fr; }
+}
+
+/* Sidebar: stays on screen at full height; only the menu scrolls inside it. */
+.sidebar > .logo,
+.sidebar > .phone-link,
+.sidebar > .sidebar-note {
+  flex-shrink: 0;
+}
+.sidebar nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -6px;
+  padding: 0 6px;
+  scrollbar-width: thin;
+  scrollbar-color: #d5d9de transparent;
+}
+.sidebar .phone-link {
+  margin-top: 12px;
+}
+.sidebar-note {
+  margin-top: 10px;
+}
+@media (max-width: 860px) {
+  .sidebar nav {
+    flex: none;
+    overflow-y: visible;
+    overflow-x: auto;
+    margin: 0;
+    padding: 0;
+  }
+}
+.map-detail .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--brand);
+}
+
+/* Wide screens: the map keeps a sensible size (centred) instead of growing with the card. */
+.live-map > svg {
+  max-height: 400px;
+  margin: 0 auto;
+}
+.row.two.map-row {
+  align-items: stretch;
 }
