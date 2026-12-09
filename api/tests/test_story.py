@@ -43,8 +43,10 @@ def suggestion_to(client, loc, item):
 
 def test_model_beats_the_simple_rule_on_held_out_days(client):
     info = client.get("/insights").json()["model"]
-    assert info["simulated"] is True and info["test_days"] == 14
-    assert info["model_mae"] < info["simple_mae"]
+    # Scored on 3 two-week windows, each by a model that never saw it.
+    assert info["simulated"] is True and info["test_days"] == 42
+    # Clearly ahead, not just by luck (5-12% across demo dates on this data).
+    assert info["improvement_pct"] >= 3
 
 
 def test_story_shortage_on_b_expiry_on_c_move_and_delivery(client):

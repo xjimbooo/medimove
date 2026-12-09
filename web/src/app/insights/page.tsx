@@ -53,9 +53,11 @@ export default function InsightsPage() {
           <BrainCircuit size={16} />
           <span>
             Gradient-boosting model trained on {m.history_days} days of <strong>simulated</strong> usage for {m.series} ward
-            and item pairs. On the last {m.test_days} days, held out from training, it is off by {m.model_mae} units a day
-            on average, against {m.simple_mae} for the simple rule
-            {m.improvement_pct !== null && ` (${m.improvement_pct}% better)`}.
+            and item pairs. Scored on the last {m.test_days} days in two-week windows, each predicted by a model that never
+            saw it: off by {m.model_mae} units a day on average, against {m.simple_mae} for the simple rule
+            {m.improvement_pct !== null &&
+              (m.improvement_pct > 0 ? ` (${m.improvement_pct}% better)` : " (no better: use the simple rule)")}
+            .
           </span>
         </p>
         <div className="stats three">

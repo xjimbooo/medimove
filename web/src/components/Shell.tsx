@@ -24,11 +24,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
 import { longDate } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { ROLES, type Role, useRole } from "@/lib/role";
-import type { Alert } from "@/lib/types";
+import type { Alert, DemoState } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 type NavItem = { href: string; label: string; icon: LucideIcon; roles?: Role[] };
@@ -80,13 +79,13 @@ const TITLES: Record<string, string> = {
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { role, setRole } = useRole();
-  const [today, setToday] = useState<string>("");
-  useEffect(() => setToday(longDate(new Date())), []);
-
   const { connected } = useLive();
   // Phone screens are /m and /m/... (not every path starting with "m", like /messages).
   const phone = pathname === "/m" || pathname.startsWith("/m/");
   const alerts = useApi<Alert[]>(phone ? null : "/alerts");
+  // The API's date (Malaysia time), so the header follows the demo clock too.
+  const clock = useApi<DemoState>(phone ? null : "/demo");
+  const today = clock.data ? longDate(new Date(`${clock.data.now.slice(0, 10)}T12:00:00`)) : "";
   const nav = NAV.filter((n) => !n.roles || n.roles.includes(role));
   const title = TITLES[`/${pathname.split("/")[1]}`] ?? "MediMove";
 

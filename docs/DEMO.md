@@ -8,25 +8,30 @@ the stock another ward would throw away, and lets a supervisor move it safely, w
 1. Start the API and wait about 30 seconds until http://localhost:8000/health answers (it trains the
    forecast on start). Then start the web app.
 2. Open http://localhost:3000/dashboard as **Supervisor**. Scroll to the **Demo story** panel and press
-   **Restart story at 11 PM**. Wait for "Demo clock: 11:00 pm" (about 30 s).
+   **Restart story at 11 PM**. Wait for "Demo clock: 11:00 pm" (up to a minute: the forecast retrains
+   for the new day). Don't press Restart again during the talk.
 3. Optional second screen: http://localhost:3000/m/runner on a phone or a narrow window (Ravi's view).
 4. Scroll the dashboard so the **Live map** and the **Demo story** panel are both easy to reach.
 5. Backup: record a screen video of one full run, in case the laptop or network fails on the day.
 
 ## The script
 
+The exact numbers (sets moved, RM saved, run-out time) change a little with the day of the week the demo
+clock lands on, because the forecast follows weekly patterns. Read them off the screen; the ones below
+are from one run.
+
 | Time | Click | Say |
 | --- | --- | --- |
 | 0:00 | (Dashboard) | "It's 11 PM. Hospitals run out of basics like IV sets at night, while the ward next door throws the same items away when they expire. Nobody can see both at once. MediMove can." |
-| 0:20 | **Ward B gets busy** | "Ward B has had a busy evening: 30 IV sets in 3 hours, six times its normal use. The forecast says Ward B runs out around 4 AM, but the next top-up is at 7." |
-| 0:40 | (Point at the suggestion and the red Ward B on the map) | "MediMove found Ward C has IV sets that will expire before Ward C can use them. It suggests moving 30 sets from C to B. That fixes the shortage and rescues 30 sets from the bin." |
+| 0:20 | **Ward B gets busy** | "Ward B has had a busy evening: 30 IV sets in 3 hours, six times its normal use. The forecast says Ward B runs out in the early hours (read the time on screen), but the next top-up is at 7." |
+| 0:40 | (Point at the suggestion and the red Ward B on the map) | "MediMove found Ward C has IV sets that will expire before Ward C can use them. It suggests moving them from C to B. That fixes the shortage and rescues them from the bin." (Say the number on screen: about 30.) |
 | 1:00 | Open **Transfers** (or read the scene text) | "It explains why, and checks that Ward C stays safe: Ward C keeps enough for its own night plus its minimum. It also lists the wards it ruled out. The supervisor decides; the AI only suggests." |
 | 1:20 | (Optional) **Make Ward C busy** | "If Ward C suddenly gets busy, MediMove withdraws the suggestion and finds a different, safe donor. It never takes stock from a ward that needs it." |
 | 1:35 | **Approve** | "One click. Ravi, the runner, gets an SMS with the task." |
 | 1:45 | **Scan out**, then **Into the lift**, then **+10 min** | "Ravi scans the shelf QR at Ward C. In the lift there's no signal, so the map shows 'last seen: Lift, Level 3', not 'lost'. Scans made offline are saved on the phone and sent with their real time later." |
 | 2:15 | **Scan in at Ward B** | "Scanned in at Ward B: stock moves on the ledger, Ward B is covered until the top-up, and nothing from that lot expires unused." |
-| 2:30 | (Point at the ESG scoreboard) | "30 units rescued from expiry, worth RM 135. A shortage avoided. Every decision by a person, every handover scanned, and the ledger matches every balance." |
-| 2:45 | Open **AI forecast** | "The forecast is a gradient-boosting model trained on 90 days of usage. On 14 days it never saw, it is 8.5% more accurate than the simple rule. Behind it is a full IMS: receiving, purchase orders, par levels, stock counts, expiry, and reports." |
+| 2:30 | (Point at the ESG scoreboard) | "32 units rescued from expiry, worth RM 144. A shortage avoided. Every decision by a person, every handover scanned, and the ledger matches every balance." |
+| 2:45 | Open **AI forecast** | "The forecast is a gradient-boosting model trained on 90 days of usage, scored honestly against a simple rule on 6 weeks it never saw: it is about 10% more accurate." (Read the exact figure on the page; on this demo data it is 5 to 12% depending on the date.) "Behind it is a full IMS: receiving, purchase orders, par levels, stock counts, expiry, and reports." |
 | 3:00 | | "MediMove: the right stock, in the right ward, before it runs out." |
 
 ## Likely questions
