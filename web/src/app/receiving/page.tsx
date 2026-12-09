@@ -213,8 +213,9 @@ function Receiving() {
             </Link>
           </Notice>
         )}
-        {done?.warnings?.map((w) => (
-          <Notice key={w} kind="warn">
+        {done?.warnings?.map((w, i) => (
+          // Two lines of the same lot give the same warning text: key by position too.
+          <Notice key={`${i}-${w}`} kind="warn">
             {w}
           </Notice>
         ))}

@@ -59,6 +59,14 @@ def busy(body: Busy, db: DB, actor: Presenter) -> dict[str, Any]:
     return {"used": used, **demo.state(db)}
 
 
+@router.post("/demo/planned", tags=["demo"])
+def planned(db: DB, actor: Presenter) -> dict[str, Any]:
+    """20 IV sets Ward A -> theatre, planned and approved: moved, not counted as demand."""
+    t = demo.planned(db, actor)
+    db.commit()
+    return tr.to_dict(t)
+
+
 class RunnerStep(BaseModel):
     transfer_id: int
     step: Literal["scan_out", "lift", "scan_in"]

@@ -122,6 +122,17 @@ def busy(session: Session, code: str) -> int:
     return _use_over(session, ward, iv, qty, 3, Actor("nurse", f"Nurse ({ward.name})"))
 
 
+def planned(session: Session, actor: Actor) -> Transfer:
+    """A planned bulk move: 20 IV sets from Ward A to the theatre for tomorrow's list, approved.
+    A transfer, not a use: the forecast doesn't count it as Ward A's demand."""
+    src, dst = _loc(session, "WARD-A"), _loc(session, "OT")
+    iv = session.scalars(select(Item).where(Item.sku == "IV-001")).one()
+    t = tr.create(session, actor, from_location_id=src.id, to_location_id=dst.id, item_id=iv.id, qty=20,
+                  reason="Planned: tomorrow's theatre list", kind="planned")
+    tr.approve(session, actor, t.id, "Planned bulk transfer (demo)")
+    return t
+
+
 def runner_step(session: Session, transfer_id: int, step: str) -> Transfer:
     """Act as Ravi on one screen: take the task, scan out at the source, scan in at the destination."""
     t = tr.get(session, transfer_id)

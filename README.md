@@ -53,13 +53,10 @@ The phone camera needs HTTPS (or localhost), so on a phone over plain http the s
 
 ## The 3-minute demo
 
-Open the Dashboard as Supervisor and use the **Demo story** panel at the bottom:
-
-1. **Restart story at 11 PM**: fresh demo data, and the clock jumps to the next 11 PM (about 30 s).
-2. **Ward B gets busy**: 30 IV sets used in 3 hours. MediMove suggests IV sets from Ward C that would expire unused.
-3. (Optional) **Make Ward C busy**: the suggestion is withdrawn and moves to a safe donor.
-4. **Approve**, then **Scan out** and **Into the lift**. Press **+10 min**: the map shows the runner as "last seen", never lost. **Make the run late** shows a delay.
-5. **Scan in at Ward B**: the ESG scoreboard counts the rescue.
+Open the Dashboard as Supervisor. The **Demo controls** panel at the bottom has one button per situation:
+**Restart story at 11 PM**, **+10 min**, **Ward B gets busy**, **Make Ward C busy**, **Make Ward A busy**,
+**Planned bulk transfer**, **Runner: next scan** (stands in for the runner's phone) and **Make the run late**.
+Approve suggestions from the **MediMove forecast** card. The full script is in [docs/DEMO.md](docs/DEMO.md).
 
 Every button goes through the real API and ledger. The demo clock only moves forward and is saved, so it survives an API restart. Reports (with CSV) are on the Reports page.
 

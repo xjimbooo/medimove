@@ -14,6 +14,17 @@ import { useApi } from "@/lib/useApi";
 
 const HEARTBEAT_MS = 30_000;
 
+/** Demo: a shelf label that is not this transfer's source or destination. */
+const DEMO_SHELVES = [
+  { code: "WARD-A", name: "Ward A" },
+  { code: "WARD-D", name: "Ward D" },
+  { code: "ICU", name: "ICU" },
+];
+function wrongShelf(from: string, to: string) {
+  const s = DEMO_SHELVES.find((x) => x.code !== from && x.code !== to)!;
+  return { label: `Wrong shelf (${s.name})`, code: `MM:L:${s.code}` };
+}
+
 export default function RunnerTask({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const transferId = Number(id);
@@ -128,7 +139,8 @@ export default function RunnerTask({ params }: { params: Promise<{ id: string }>
             onCode={(c) => scan("scan_in", c)}
             hints={[
               { label: `Shelf label: ${t.to_name}`, code: `MM:L:${t.to_code}` },
-              { label: "Wrong shelf (Ward A)", code: "MM:L:WARD-A" },
+              // A shelf that is neither end of this transfer, to show a wrong scan being refused.
+              wrongShelf(t.from_code, t.to_code),
             ]}
           />
         </section>

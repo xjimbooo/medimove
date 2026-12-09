@@ -7,8 +7,11 @@ import { DripMonitor } from "@/components/DripMonitor";
 import { EsgBoard } from "@/components/EsgBoard";
 import { LiveMap } from "@/components/LiveMap";
 import { StatusPill } from "@/components/StatusPill";
+import { Notice } from "@/components/Notice";
 import { rm } from "@/lib/format";
+import { useRole } from "@/lib/role";
 import type { Insights, StockRow, StockStatus, Summary, Transfer } from "@/lib/types";
+import { useAction } from "@/lib/useAction";
 import { useApi } from "@/lib/useApi";
 
 const CARDS: { status: StockStatus | null; title: string; caption: string; tone: string; icon: LucideIcon }[] = [
@@ -27,6 +30,9 @@ export default function DashboardPage() {
   const stock = useApi<StockRow[]>("/stock");
   const insights = useApi<Insights>("/insights");
   const transfers = useApi<Transfer[]>("/transfers");
+  const { role } = useRole();
+  const canDecide = role === "supervisor" || role === "admin";
+  const { post, busy, error: actionError, clearError } = useAction();
   const aiShort = (insights.data?.rows ?? []).filter((r) => r.shortfall > 0);
   const aiExpiring = (insights.data?.rows ?? []).reduce((s, r) => s + r.expiring_unused, 0);
   const suggested = (transfers.data ?? []).filter((t) => t.kind === "rescue" && t.status === "proposed");
@@ -88,10 +94,31 @@ export default function DashboardPage() {
               <span>suggested moves waiting for a supervisor</span>
             </Link>
           </div>
+          {actionError && (
+            <Notice kind="error" onClose={clearError}>
+              {actionError}
+            </Notice>
+          )}
           {suggested.slice(0, 3).map((t) => (
-            <p key={t.id} className="ai-suggestion">
-              <strong>{t.number}:</strong> {t.reason}
-            </p>
+            <div key={t.id} className="ai-suggestion">
+              <p>
+                <strong>{t.number}:</strong> {t.reason}
+              </p>
+              <div className="ai-suggestion-actions">
+                <Link className="link small" href="/transfers">
+                  Why?
+                </Link>
+                {canDecide && (
+                  <button
+                    className="primary small-btn"
+                    disabled={busy}
+                    onClick={() => post(`/transfers/${t.id}/approve`, { note: "Approved from the dashboard" })}
+                  >
+                    Approve
+                  </button>
+                )}
+              </div>
+            </div>
           ))}
         </section>
       )}

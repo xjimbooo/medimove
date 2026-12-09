@@ -127,8 +127,8 @@ function SuggestionBox({ t }: { t: Transfer }) {
     <div className="suggestion-box">
       <div className="ruled-out-title">Why MediMove suggests this ({d.method === "ai" ? "AI forecast" : "simple rule"})</div>
       <ul>
-        {d.reasons.map((r) => (
-          <li key={r}>{r}</li>
+        {d.reasons.map((r, i) => (
+          <li key={`${i}-${r}`}>{r}</li>
         ))}
       </ul>
       <div className="donor-check">✓ Donor safety: {d.donor_check}</div>
@@ -136,8 +136,8 @@ function SuggestionBox({ t }: { t: Transfer }) {
         <>
           <div className="ruled-out-title">Ruled out</div>
           <ul>
-            {d.ruled_out.map((r) => (
-              <li key={r}>{r}</li>
+            {d.ruled_out.map((r, i) => (
+              <li key={`${i}-${r}`}>{r}</li>
             ))}
           </ul>
         </>

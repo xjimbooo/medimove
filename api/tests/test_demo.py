@@ -185,3 +185,17 @@ def test_drip_change_only_takes_iv_fluid_as_the_bag(client):
     story = client.get("/demo").json()["story_id"]
     body = {"location_id": loc["id"], "bed": "02", "key": "bag-A-02-0", "story_id": story, "fluid_sku": "IV-002"}
     assert client.post("/drip/change", headers=NURSE, json=body).status_code == 409
+
+
+def test_planned_bulk_transfer_is_moved_not_counted_as_demand(client):
+    client.post("/demo/restart", headers=SUPER)
+    def forecast_a():
+        return next(r for r in client.get("/insights").json()["rows"] if r["sku"] == "IV-001" and r["location_name"].startswith("Ward A"))
+    before = forecast_a()["daily_rate"]
+    t = client.post("/demo/planned", headers=SUPER).json()
+    assert t["kind"] == "planned" and t["status"] == "approved" and t["to_code"] == "OT" and t["qty"] == 20
+    client.post("/demo/runner", headers=SUPER, json={"transfer_id": t["id"], "step": "scan_out"})
+    client.post("/demo/runner", headers=SUPER, json={"transfer_id": t["id"], "step": "scan_in"})
+    # Ward A sent 20 sets, but its expected use is unchanged: a move is not demand.
+    assert forecast_a()["daily_rate"] == before
+    assert client.get("/esg").json()["governance"]["ledger_mismatches"] == 0

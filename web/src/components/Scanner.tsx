@@ -106,7 +106,8 @@ export function Scanner({ onCode, hints = [], busy }: Props) {
       {hints.length > 0 && (
         <div className="hints">
           <span className="muted small">Demo: tap a label as if you scanned it</span>
-          {hints.map((h) => (
+          {/* One button per code: the same label twice would be confusing (and breaks React's keys). */}
+          {hints.filter((h, i) => hints.findIndex((x) => x.code === h.code) === i).map((h) => (
             <button key={h.code} className="hint" disabled={busy} onClick={() => onCode(h.code)}>
               <QrIcon size={16} /> {h.label}
             </button>
