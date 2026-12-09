@@ -127,6 +127,9 @@ def run(session: Session) -> dict[str, int]:
         late = new_batch(item, int(shelf * rng.uniform(0.7, 1.0)))
         hospital_daily = sum(float(p.typical_daily_use) for (c, s), p in pars.items() if s == sku)
         store_qty = max(4, math.ceil(hospital_daily * d.STORE_DAYS))
+        store_kind, store_detail = {(l, s): (k, x) for l, s, k, x in d.SCENARIOS}.get(("STORE", sku), (None, None))
+        if store_kind == "store_low":
+            store_qty = max(4, math.ceil(store_qty * store_detail))
         opening("STORE", early, math.ceil(store_qty * 0.4))
         opening("STORE", late, store_qty - math.ceil(store_qty * 0.4))
 

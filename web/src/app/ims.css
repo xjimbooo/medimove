@@ -841,3 +841,115 @@ button.big {
 .hint {
   justify-content: flex-start;
 }
+
+/* ---- Day 4: replenishment, counts, alerts ---- */
+.form-grid.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.supplier-block {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-top: 12px;
+}
+
+.supplier-block .panel-head {
+  margin-bottom: 8px;
+}
+
+.pill.po-draft,
+.pill.count-open {
+  background: #eef0f2;
+  color: #4b5563;
+}
+
+.pill.po-sent,
+.pill.po-partly_received {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.pill.po-received,
+.pill.count-approved {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.pill.po-cancelled,
+.pill.count-rejected {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+.pill.count-submitted {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.ok-text {
+  color: var(--ok);
+}
+
+.note-input {
+  font: inherit;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 260px;
+}
+
+.alert-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.alert-list li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border-left: 4px solid;
+}
+
+.alert-list li.bad {
+  background: var(--bad-bg);
+  border-color: var(--bad);
+}
+
+.alert-list li.warn {
+  background: var(--warn-bg);
+  border-color: var(--warn);
+}
+
+.alert-list .alert-kind {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.topbar-right .bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .form-grid.four {
+    grid-template-columns: 1fr;
+  }
+}

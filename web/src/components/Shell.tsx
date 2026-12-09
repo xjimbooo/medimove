@@ -2,7 +2,12 @@
 
 import {
   ArrowLeftRight,
+  Bell,
   Boxes,
+  CalendarClock,
+  ClipboardCheck,
+  RefreshCw,
+  SlidersHorizontal,
   Smartphone,
   LayoutDashboard,
   type LucideIcon,
@@ -20,6 +25,8 @@ import { useEffect, useState } from "react";
 import { longDate } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { ROLES, type Role, useRole } from "@/lib/role";
+import type { Alert } from "@/lib/types";
+import { useApi } from "@/lib/useApi";
 
 type NavItem = { href: string; label: string; icon: LucideIcon; roles?: Role[] };
 
@@ -31,10 +38,14 @@ const NAV: NavItem[] = [
   { href: "/stock", label: "Stock", icon: Table2 },
   { href: "/catalogue", label: "Catalogue", icon: Boxes },
   { href: "/transfers", label: "Transfers", icon: ArrowLeftRight },
+  { href: "/replenish", label: "Replenishment", icon: RefreshCw, roles: STORE_ROLES },
   { href: "/receiving", label: "Receiving", icon: PackagePlus, roles: STORE_ROLES },
   { href: "/issue", label: "Issue to ward", icon: Send, roles: STORE_ROLES },
   { href: "/use", label: "Record use", icon: Syringe, roles: ["nurse", "supervisor"] },
+  { href: "/counts", label: "Stock counts", icon: ClipboardCheck, roles: ["nurse", "storekeeper", "supervisor", "admin"] },
+  { href: "/expiry", label: "Expiry", icon: CalendarClock },
   { href: "/adjust", label: "Adjust / dispose", icon: Wrench, roles: STORE_ROLES },
+  { href: "/par-levels", label: "Par levels", icon: SlidersHorizontal, roles: ["supervisor", "admin"] },
   { href: "/labels", label: "Shelf labels", icon: QrCode, roles: STORE_ROLES },
   { href: "/ledger", label: "Ledger", icon: ScrollText, roles: STORE_ROLES },
 ];
@@ -44,6 +55,11 @@ const TITLES: Record<string, string> = {
   "/stock": "Stock",
   "/catalogue": "Catalogue",
   "/transfers": "Transfers",
+  "/replenish": "Replenishment",
+  "/counts": "Stock counts",
+  "/expiry": "Expiry",
+  "/par-levels": "Par levels",
+  "/alerts": "Alerts",
   "/receiving": "Receiving",
   "/issue": "Issue to ward",
   "/use": "Record use",
@@ -59,6 +75,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => setToday(longDate(new Date())), []);
 
   const { connected } = useLive();
+  const alerts = useApi<Alert[]>(pathname.startsWith("/m") ? null : "/alerts");
   const nav = NAV.filter((n) => !n.roles || n.roles.includes(role));
   const title = TITLES[`/${pathname.split("/")[1]}`] ?? "MediMove";
 
@@ -99,6 +116,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <div className="topbar-right">
+            <Link href="/alerts" className="bell" aria-label={`${alerts.data?.length ?? 0} open alerts`}>
+              <Bell size={20} />
+              {(alerts.data?.length ?? 0) > 0 && <span className="bell-dot">{alerts.data!.length}</span>}
+            </Link>
             <label className="role-switch">
               <span className="avatar">{ROLES[role].initials}</span>
               <span className="role-text">

@@ -166,3 +166,136 @@ export type MovementRow = {
   actor: string;
   occurred_at: string;
 };
+
+// ---- Day 4: replenishment, purchase orders, counts, alerts, expiry
+
+export type TopUpSuggestion = {
+  location_id: number;
+  location_name: string;
+  item_id: number;
+  sku: string;
+  item_name: string;
+  unit: string;
+  on_shelf: number;
+  min_qty: number;
+  par_qty: number;
+  incoming: number;
+  qty: number;
+  /** Below min (counting what is already on its way). */
+  urgent: boolean;
+  /** The store can't send the full amount. */
+  store_short: boolean;
+};
+
+export type ReorderSuggestion = {
+  item_id: number;
+  sku: string;
+  item_name: string;
+  unit: string;
+  supplier_id: number | null;
+  supplier_name: string | null;
+  lead_time_days: number | null;
+  daily_use: number;
+  in_store: number;
+  on_order: number;
+  days_covered: number | null;
+  reorder_point: number;
+  qty: number;
+  unit_cost: number;
+  value_rm: number;
+};
+
+export type POStatus = "draft" | "sent" | "partly_received" | "received" | "cancelled";
+
+export type PurchaseOrder = {
+  id: number;
+  number: string;
+  status: POStatus;
+  supplier_id: number;
+  supplier_name: string;
+  note: string | null;
+  created_by: string;
+  created_at: string;
+  sent_at: string | null;
+  expected_on: string | null;
+  value_rm: number;
+  lines: { id: number; item_id: number; sku: string; item_name: string; unit: string; qty_ordered: number; qty_received: number; unit_cost: number }[];
+};
+
+export type CountStatus = "open" | "submitted" | "approved" | "rejected";
+
+export type CountLine = {
+  id: number;
+  item_id: number;
+  sku: string;
+  item_name: string;
+  unit: string;
+  batch_id: number;
+  lot_number: string;
+  expires_on: string;
+  expected_qty: number;
+  counted_qty: number | null;
+  difference: number | null;
+  value_rm: number;
+  within_tolerance: boolean | null;
+};
+
+export type StockCount = {
+  id: number;
+  number: string;
+  status: CountStatus;
+  location_id: number;
+  location_name: string;
+  started_by: string;
+  started_at: string;
+  submitted_by: string | null;
+  submitted_at: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  note: string | null;
+  counted: number;
+  lines_total: number;
+  difference_value_rm: number;
+  lines?: CountLine[];
+};
+
+export type AlertKind = "out" | "low" | "expiring" | "expired" | "count_variance" | "reorder";
+
+export type Alert = {
+  id: number;
+  kind: AlertKind;
+  location_id: number | null;
+  item_id: number | null;
+  message: string;
+  opened_at: string;
+  resolved_at: string | null;
+};
+
+export type ExpiryLot = {
+  location_id: number;
+  location_name: string;
+  item_id: number;
+  sku: string;
+  item_name: string;
+  unit: string;
+  batch_id: number;
+  lot_number: string;
+  expires_on: string;
+  days_to_expiry: number;
+  qty: number;
+  value_rm: number;
+};
+
+export type ParLevelRow = {
+  id: number;
+  location_id: number;
+  location_name: string;
+  item_id: number;
+  sku: string;
+  item_name: string;
+  unit: string;
+  min_qty: number;
+  par_qty: number;
+  max_qty: number;
+  typical_daily_use: number;
+};

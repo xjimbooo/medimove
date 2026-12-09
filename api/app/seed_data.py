@@ -84,4 +84,5 @@ SCENARIOS = [
     ("OT", "PPE-003", "expiring", 10),  # sterile gloves expiring in 10 days
     ("ICU", "SP-001", "expiring", 21),
     ("STORE", "SP-003", "expiring", 25),
+    ("STORE", "PPE-005", "store_low", 0.15),  # store down to ~5 days of N95s: time to reorder
 ]

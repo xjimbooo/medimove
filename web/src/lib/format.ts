@@ -31,6 +31,8 @@ export function expiryText(days: number): string {
   return `in ${days} d`;
 }
 
+export const COUNT_LABEL = { open: "Counting", submitted: "Needs approval", approved: "Approved", rejected: "Recount" } as const;
+
 export const STATUS_LABEL: Record<StockStatus, string> = {
   out: "Out of stock",
   expired: "Expired",

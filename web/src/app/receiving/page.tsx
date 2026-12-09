@@ -2,36 +2,64 @@
 
 import { PackagePlus, Plus, Printer, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { Notice } from "@/components/Notice";
 import { date, dateTime } from "@/lib/format";
-import type { CatalogueItem, Location, Receipt, Supplier } from "@/lib/types";
+import type { CatalogueItem, Location, PurchaseOrder, Receipt, Supplier } from "@/lib/types";
 import { useAction } from "@/lib/useAction";
 import { useApi } from "@/lib/useApi";
 
-type Line = { key: number; item_id: string; lot_number: string; expires_on: string; qty: string };
+type Line = { key: number; item_id: string; lot_number: string; expires_on: string; qty: string; po_line_id?: number };
 
 let nextKey = 1;
 const blank = (): Line => ({ key: nextKey++, item_id: "", lot_number: "", expires_on: "", qty: "" });
 
 export default function ReceivingPage() {
+  // useSearchParams needs a Suspense boundary for static builds.
+  return (
+    <Suspense>
+      <Receiving />
+    </Suspense>
+  );
+}
+
+function Receiving() {
+  const params = useSearchParams();
   const suppliers = useApi<Supplier[]>("/suppliers");
   const locations = useApi<Location[]>("/locations");
   const items = useApi<CatalogueItem[]>("/items");
   const recent = useApi<Receipt[]>("/receipts?limit=10");
+  const openPos = useApi<PurchaseOrder[]>("/purchase-orders");
   const { post, busy, error, clearError } = useAction();
 
+  const [poId, setPoId] = useState(params.get("po") ?? "");
   const [supplierId, setSupplierId] = useState("");
   const [locationId, setLocationId] = useState("");
   const [reference, setReference] = useState("");
   const [lines, setLines] = useState<Line[]>([blank()]);
   const [done, setDone] = useState<Receipt | null>(null);
+  const receivable = (openPos.data ?? []).filter((p) => p.status === "sent" || p.status === "partly_received");
+  const po = receivable.find((p) => String(p.id) === poId);
 
   // Deliveries normally arrive at the central store.
   useEffect(() => {
     const store = locations.data?.find((l) => l.kind === "store");
     if (store && !locationId) setLocationId(String(store.id));
   }, [locations.data, locationId]);
+
+  // Against a purchase order: its supplier, and a line for everything still to come.
+  useEffect(() => {
+    if (!po) return;
+    setSupplierId(String(po.supplier_id));
+    const left = po.lines.filter((l) => l.qty_ordered > l.qty_received);
+    setLines(
+      left.map((l) => ({
+        key: nextKey++, item_id: String(l.item_id), lot_number: "", expires_on: "",
+        qty: String(l.qty_ordered - l.qty_received), po_line_id: l.id,
+      })),
+    );
+  }, [po?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setLine = (key: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -44,17 +72,20 @@ export default function ReceivingPage() {
       supplier_id: Number(supplierId),
       location_id: Number(locationId),
       reference: reference || null,
+      po_id: po ? po.id : null,
       lines: lines.map((l) => ({
         item_id: Number(l.item_id),
         lot_number: l.lot_number.trim(),
         expires_on: l.expires_on,
         qty: Number(l.qty),
+        po_line_id: l.po_line_id ?? null,
       })),
     });
     if (receipt) {
       setDone(receipt);
       setLines([blank()]);
       setReference("");
+      setPoId("");
       recent.reload();
     }
   };
@@ -69,10 +100,21 @@ export default function ReceivingPage() {
           </div>
         </div>
 
-        <div className="form-grid">
+        <div className="form-grid four">
+          <label>
+            Against purchase order <span className="muted small">(optional)</span>
+            <select value={poId} onChange={(e) => { setPoId(e.target.value); if (!e.target.value) setLines([blank()]); }}>
+              <option value="">No order</option>
+              {receivable.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.number} · {p.supplier_name}
+                </option>
+              ))}
+            </select>
+          </label>
           <label>
             Supplier
-            <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+            <select value={supplierId} disabled={!!po} onChange={(e) => setSupplierId(e.target.value)}>
               <option value="">Choose…</option>
               {suppliers.data?.map((s) => (
                 <option key={s.id} value={s.id}>

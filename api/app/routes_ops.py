@@ -41,6 +41,7 @@ def receipt_dict(r: Receipt) -> dict[str, Any]:
         "supplier": r.supplier.name,
         "location": r.location.name,
         "reference": r.reference,
+        "po_id": r.po_id,
         "received_by": f"{r.received_by_name} ({r.received_by_role})",
         "received_at": r.received_at.isoformat(),
         "lines": [
@@ -67,12 +68,14 @@ class ReceiveLineIn(BaseModel):
     lot_number: str = Field(min_length=1, max_length=40)
     expires_on: date
     qty: int = Field(gt=0)
+    po_line_id: int | None = None
 
 
 class ReceiveIn(BaseModel):
     supplier_id: int
     location_id: int
     reference: str | None = Field(default=None, max_length=60)
+    po_id: int | None = None
     lines: list[ReceiveLineIn] = Field(min_length=1)
 
 
@@ -80,8 +83,8 @@ class ReceiveIn(BaseModel):
 def create_receipt(body: ReceiveIn, db: DB, actor: Receiver) -> dict[str, Any]:
     receipt, warnings = ops.receive(
         db, actor, body.supplier_id, body.location_id,
-        [ops.ReceiveLine(l.item_id, l.lot_number, l.expires_on, l.qty) for l in body.lines],
-        body.reference,
+        [ops.ReceiveLine(l.item_id, l.lot_number, l.expires_on, l.qty, l.po_line_id) for l in body.lines],
+        body.reference, body.po_id,
     )
     db.commit()
     db.refresh(receipt)

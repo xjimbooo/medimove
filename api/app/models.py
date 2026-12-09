@@ -190,6 +190,7 @@ class Receipt(Base):
     supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"))
     location_id: Mapped[int] = mapped_column(ForeignKey("locations.id"))
     reference: Mapped[str | None] = mapped_column(String(60))  # supplier's delivery note number
+    po_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_orders.id"), index=True)
     received_by_role: Mapped[str] = mapped_column(String(20))
     received_by_name: Mapped[str] = mapped_column(String(80))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
@@ -212,6 +213,7 @@ class ReceiptLine(Base):
     batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id"))
     qty: Mapped[int] = mapped_column(Integer)
     movement_id: Mapped[int] = mapped_column(ForeignKey("movements.id"))
+    po_line_id: Mapped[int | None] = mapped_column(ForeignKey("po_lines.id"))
 
     receipt: Mapped[Receipt] = relationship(back_populates="lines")
     batch: Mapped[Batch] = relationship()
@@ -285,6 +287,115 @@ class TransferEvent(Base):
     client_event_id: Mapped[str | None] = mapped_column(String(64), unique=True)
 
     transfer: Mapped[Transfer] = relationship(back_populates="events")
+
+
+PO_STATUSES = ("draft", "sent", "partly_received", "received", "cancelled")
+
+
+class PurchaseOrder(Base):
+    """An order to a supplier for the central store: draft -> sent -> (partly) received."""
+
+    __tablename__ = "purchase_orders"
+    __table_args__ = (CheckConstraint(f"status IN {PO_STATUSES}", name="po_status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"))
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expected_on: Mapped[date | None] = mapped_column(Date)
+
+    supplier: Mapped[Supplier] = relationship()
+    lines: Mapped[list[POLine]] = relationship(back_populates="po", order_by="POLine.id")
+
+    @property
+    def number(self) -> str:
+        return f"PO-{self.id:05d}"
+
+
+class POLine(Base):
+    __tablename__ = "po_lines"
+    __table_args__ = (
+        CheckConstraint("qty_ordered > 0", name="po_qty_positive"),
+        CheckConstraint("qty_received >= 0", name="po_received_not_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    po_id: Mapped[int] = mapped_column(ForeignKey("purchase_orders.id"), index=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
+    qty_ordered: Mapped[int] = mapped_column(Integer)
+    qty_received: Mapped[int] = mapped_column(Integer, default=0)
+    unit_cost: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+
+    po: Mapped[PurchaseOrder] = relationship(back_populates="lines")
+    item: Mapped[Item] = relationship()
+
+
+COUNT_STATUSES = ("open", "submitted", "approved", "rejected")
+
+
+class StockCount(Base):
+    """A physical count of one location. Lines snapshot what the record said when it started."""
+
+    __tablename__ = "stock_counts"
+    __table_args__ = (CheckConstraint(f"status IN {COUNT_STATUSES}", name="count_status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    location_id: Mapped[int] = mapped_column(ForeignKey("locations.id"), index=True)
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    started_by: Mapped[str] = mapped_column(String(120))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    submitted_by: Mapped[str | None] = mapped_column(String(120))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str | None] = mapped_column(String(120))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(Text)
+
+    location: Mapped[Location] = relationship()
+    lines: Mapped[list[CountLine]] = relationship(back_populates="count", order_by="CountLine.id")
+
+    @property
+    def number(self) -> str:
+        return f"CNT-{self.id:05d}"
+
+
+class CountLine(Base):
+    __tablename__ = "count_lines"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    count_id: Mapped[int] = mapped_column(ForeignKey("stock_counts.id"), index=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id"))
+    expected_qty: Mapped[int] = mapped_column(Integer)
+    counted_qty: Mapped[int | None] = mapped_column(Integer)
+
+    count: Mapped[StockCount] = relationship(back_populates="lines")
+    item: Mapped[Item] = relationship()
+    batch: Mapped[Batch] = relationship()
+
+
+ALERT_KINDS = ("out", "low", "expiring", "expired", "count_variance", "reorder")
+
+
+class Alert(Base):
+    """Something someone should act on. Opened and closed automatically as stock changes."""
+
+    __tablename__ = "alerts"
+    __table_args__ = (
+        CheckConstraint(f"kind IN {ALERT_KINDS}", name="alert_kind"),
+        UniqueConstraint("key", name="alert_key"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(80))  # e.g. "low:3:9"; one row per problem
+    kind: Mapped[str] = mapped_column(String(20), index=True)
+    location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("items.id"))
+    message: Mapped[str] = mapped_column(Text)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class AuditLog(Base):

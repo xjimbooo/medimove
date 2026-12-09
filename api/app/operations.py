@@ -46,6 +46,7 @@ class ReceiveLine:
     lot_number: str
     expires_on: date
     qty: int
+    po_line_id: int | None = None
 
 
 def receive(
@@ -55,17 +56,30 @@ def receive(
     location_id: int,
     lines: list[ReceiveLine],
     reference: str | None = None,
+    po_id: int | None = None,
 ) -> tuple[Receipt, list[str]]:
-    """Record a delivery: one receipt, a batch per lot (new or existing), one movement per line."""
+    """Record a delivery: one receipt, a batch per lot (new or existing), one movement per line.
+    Against a purchase order, each line counts towards its PO line."""
+    from app.models import POLine, PurchaseOrder
+    from app.replenishment import record_po_receipt
+
     supplier = _get(session, Supplier, supplier_id, "Supplier")
     location = _get(session, Location, location_id, "Location")
     if not lines:
         raise LedgerError("A delivery needs at least one line.")
+    po = None
+    if po_id is not None:
+        po = _get(session, PurchaseOrder, po_id, "Purchase order")
+        if po.status not in ("sent", "partly_received"):
+            raise LedgerError(f"{po.number} is {po.status.replace('_', ' ')}; deliveries are received against sent orders.")
+        if po.supplier_id != supplier.id:
+            raise LedgerError(f"{po.number} is with {po.supplier.name}, not {supplier.name}.")
     today = clock.today()
     warnings: list[str] = []
 
     receipt = Receipt(
         supplier_id=supplier.id, location_id=location.id, reference=(reference or "").strip() or None,
+        po_id=po.id if po else None,
         received_by_role=actor.role, received_by_name=actor.name, received_at=clock.now(),
     )
     session.add(receipt)
@@ -96,7 +110,18 @@ def receive(
             to_location_id=location.id, reference=receipt.number,
             reason=f"Delivery from {supplier.name}" + (f", note {receipt.reference}" if receipt.reference else ""),
         )
-        session.add(ReceiptLine(receipt_id=receipt.id, batch_id=batch.id, qty=line.qty, movement_id=movement.id))
+        po_line = None
+        if po is not None:
+            po_line = next((l for l in po.lines if l.id == line.po_line_id), None) or next(
+                (l for l in po.lines if l.item_id == item.id), None
+            )
+            if po_line is None or po_line.item_id != item.id:
+                raise LedgerError(f"Line {n}: {item.name} is not on {po.number}.")
+            warn = record_po_receipt(session, po, po_line, line.qty)
+            if warn:
+                warnings.append(f"Over-delivery on {po.number}: {warn}")
+        session.add(ReceiptLine(receipt_id=receipt.id, batch_id=batch.id, qty=line.qty, movement_id=movement.id,
+                                po_line_id=po_line.id if po_line else None))
 
     session.flush()
     audit(session, actor, "Received delivery", "receipt", receipt.id, number=receipt.number,

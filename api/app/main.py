@@ -6,7 +6,10 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import clock, routes_ops, routes_transfers, stock
+from starlette.concurrency import run_in_threadpool
+
+from app import clock, replenishment, routes_ops, routes_replenish, routes_transfers, stock
+from app.db import SessionLocal
 from app.ledger import LedgerError
 from app.live import hub
 from app.config import settings
@@ -27,13 +30,21 @@ DB = Annotated[Session, Depends(get_session)]
 
 app.include_router(routes_ops.router)
 app.include_router(routes_transfers.router)
+app.include_router(routes_replenish.router)
+
+
+def _refresh_alerts() -> None:
+    with SessionLocal() as s:
+        replenishment.refresh_alerts(s)
+        s.commit()
 
 
 @app.middleware("http")
 async def tell_screens_after_changes(request: Request, call_next):
-    """After any successful write, every open screen refreshes (see app/live.py)."""
+    """After any successful write: update alerts, then every open screen refreshes (see app/live.py)."""
     response = await call_next(request)
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and response.status_code < 400:
+        await run_in_threadpool(_refresh_alerts)
         await hub.broadcast({"type": "changed", "path": request.url.path})
     return response
 
