@@ -47,6 +47,10 @@ Demo flow, using the demo controls at the bottom (they stand in for the nurse an
 4. **Scan out at Ward C** → in transit. **Enter the lift**, then **+10 min** → "Last seen: Level 3 lift", never "missing".
 5. **Scan in at Ward B** → Ward B lasts until 8 AM, 32 sets rescued.
 
+**Demo Controls** (below the story) add what-if scenarios: Restart story, Skip 5 minutes, Delay more than 15 minutes (delay alert + SMS), Make Ward C busy (refused as a donor, another ward is picked), Make Ward A busy (surge), Planned bulk transfer (20 sets to Theatre, not counted as demand), and Use simple rule / Use AI forecast. SMS are simulated and shown on the dashboard; nothing is sent.
+
+**Forecast:** by default MediMove uses a gradient-boosting model (`api/app/forecast.py`, scikit-learn) trained when the API starts on 6 weeks of **simulated** ward usage (night/day pattern, surges that hold then ease). It predicts each ward's use hour by hour until the next delivery. The simple rule assumes the current rate continues; the story's 4:00 AM / 24 short numbers come from the simple rule. The dashboard shows both models' error on held-out simulated days.
+
 The rules live in `api/app/engine.py`; `api/tests` pins the story numbers:
 
 ```powershell

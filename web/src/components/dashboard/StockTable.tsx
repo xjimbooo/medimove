@@ -5,17 +5,19 @@ import { Fragment, useState } from "react";
 import { day, time } from "@/lib/format";
 import type { Ward } from "@/lib/types";
 
-type Status = "good" | "short" | "expiry" | "reserve";
+type Status = "good" | "short" | "expiry" | "reserve" | "theatre";
 
 const STATUS: Record<Status, { label: string; className: string }> = {
   good: { label: "Good", className: "ok" },
   short: { label: "Will run short", className: "critical" },
   expiry: { label: "Expiry risk", className: "warn" },
   reserve: { label: "Reserve", className: "neutral" },
+  theatre: { label: "Theatre", className: "neutral" },
 };
 
 function statusOf(w: Ward): Status {
   if (w.kind === "store") return "reserve";
+  if (w.kind === "theatre") return "theatre";
   if (w.health === "critical") return "short";
   if (w.health === "warn") return "expiry";
   return "good";
@@ -31,6 +33,12 @@ function lastsUntil(w: Ward): string {
 function usage(w: Ward): string {
   if (w.usage_per_hour === 0) return "-";
   return w.usage_per_hour >= 1 ? `${w.usage_per_hour} / hour` : `${w.usage_per_day} / day`;
+}
+
+/** The AI forecast's average rate until the delivery, when it differs enough from the current rate to matter. */
+function forecastNote(w: Ward): string | null {
+  if (w.forecast_per_hour === null || w.usage_per_hour < 1) return null;
+  return `forecast ${w.forecast_per_hour} / hour`;
 }
 
 type Props = { wards: Ward[]; item: string; query: string; onQuery: (q: string) => void };
@@ -100,11 +108,14 @@ export function StockTable({ wards, item, query, onQuery }: Props) {
                   <td className="strong">{w.name}</td>
                   <td>{item}</td>
                   <td className="strong">{w.stock} sets</td>
-                  <td>{usage(w)}</td>
+                  <td>
+                    {usage(w)}
+                    {forecastNote(w) && <div className="sub muted">{forecastNote(w)}</div>}
+                  </td>
                   <td className={w.shortfall > 0 ? "bad strong" : undefined}>{lastsUntil(w)}</td>
-                  <td>{w.kind === "store" ? "-" : time(w.next_delivery_at)}</td>
+                  <td>{w.kind !== "ward" ? "-" : time(w.next_delivery_at)}</td>
                   <td className={w.expiring_unused > 0 ? "warn strong" : undefined}>
-                    {w.kind === "store" ? "-" : w.expiring_unused}
+                    {w.kind !== "ward" ? "-" : w.expiring_unused}
                   </td>
                   <td>{time(w.counted_at)}</td>
                   <td>

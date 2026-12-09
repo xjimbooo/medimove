@@ -19,11 +19,13 @@ export function TransferList({ transfers }: { transfers: Transfer[] }) {
                 <span className={`pill state-${t.state}`}>{t.state_label}</span>
               </div>
               <div className="muted">{t.state_detail}</div>
+              {t.kind === "rescue" && t.status !== "withdrawn" && t.status !== "rejected" && (
               <div className="steps">
                 <Step label="Approved" at={t.approved_at} />
                 <Step label="Scanned out" at={t.scanned_out_at} />
                 <Step label="Scanned in" at={t.scanned_in_at} />
               </div>
+              )}
             </li>
           ))}
         </ul>

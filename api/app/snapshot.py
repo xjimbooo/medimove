@@ -7,8 +7,8 @@ import sqlite3
 import time
 from typing import Any
 
-from app import db, engine
-from app.services import OPEN_STATUSES, load_locations
+from app import db, engine, forecast, seed
+from app.services import OPEN_STATUSES, load_locations, mode
 
 # Placeholder assumptions for the ESG card (shown as such on screen).
 KG_PER_SET = 0.03
@@ -19,28 +19,31 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
     now = db.now(conn)
     locations = load_locations(conn)
     names = {l.id: l.name for l in locations}
+    positions = {r["id"]: (r["map_x"], r["map_y"]) for r in conn.execute("SELECT id, map_x, map_y FROM locations")}
 
     transfer_rows = conn.execute("SELECT * FROM transfers ORDER BY id DESC").fetchall()
-    incoming = {t["to_id"]: t for t in transfer_rows if t["status"] in OPEN_STATUSES}
+    incoming = {t["to_id"]: t for t in transfer_rows if t["status"] in OPEN_STATUSES and t["kind"] == "rescue"}
 
     wards: list[dict[str, Any]] = []
     alerts: list[dict[str, Any]] = []
     for loc in locations:
-        so = engine.stockout(loc.stock, loc.usage_per_hour, now, loc.next_delivery_at)
-        spare = engine.expiry_spare(loc.batches, loc.usage_per_hour, now) if loc.kind == "ward" else {}
+        so = engine.stockout_for(loc, now)
+        spare = engine.expiry_spare(loc.batches, loc.long_rate, now) if loc.kind == "ward" else {}
         expiring = sum(spare.values())
         health = "critical" if so.shortfall > 0 else "warn" if expiring > 0 else "ok"
-        row = conn.execute("SELECT map_x, map_y FROM locations WHERE id = ?", (loc.id,)).fetchone()
+        forecast_avg = so.need / so.hours_to_delivery if loc.forecast is not None and so.hours_to_delivery > 0 else None
         wards.append(
             {
                 "id": loc.id,
                 "name": loc.name,
                 "kind": loc.kind,
-                "map_x": row["map_x"],
-                "map_y": row["map_y"],
+                "map_x": positions[loc.id][0],
+                "map_y": positions[loc.id][1],
                 "stock": round(loc.stock),
                 "usage_per_hour": loc.usage_per_hour,
                 "usage_per_day": round(loc.usage_per_hour * 24, 1),
+                "typical_per_hour": loc.typical_per_hour,
+                "forecast_per_hour": round(forecast_avg, 1) if forecast_avg is not None else None,
                 "safe_min": loc.safe_min,
                 "counted_at": db.iso(loc.counted_at),
                 "next_delivery_at": db.iso(loc.next_delivery_at),
@@ -62,14 +65,19 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
             else None
         )
         if so.shortfall > 0:
+            rate = (
+                f"using {engine.fmt_rate(loc.usage_per_hour)} an hour now, forecast {engine.fmt_rate(forecast_avg)} an hour"
+                if forecast_avg is not None
+                else f"using {engine.fmt_rate(loc.usage_per_hour)} an hour"
+            )
             alerts.append(
                 {
                     "id": f"shortage-{loc.id}",
                     "kind": "shortage",
                     "location_id": loc.id,
-                    "title": f"{loc.name} may run out at {engine.fmt_time(so.runs_out_at)}",
+                    "title": f"{loc.name} may run out at {engine.fmt_time(so.runs_out_at) if so.runs_out_at else 'soon'}",
                     "detail": (
-                        f"{round(loc.stock)} sets left, using {engine.fmt_qty(loc.usage_per_hour)} an hour. "
+                        f"{round(loc.stock)} sets left, {rate}. "
                         f"Delivery at {engine.fmt_time(loc.next_delivery_at)}: {so.shortfall} sets short. "
                         f"Last counted {engine.fmt_time(loc.counted_at)}."
                     ),
@@ -87,7 +95,7 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
                     "title": f"{loc.name}: {expiring} sets will expire unused",
                     "detail": (
                         f"Batch {soonest.id} has {round(soonest.qty)} sets expiring in {days} days, "
-                        f"but the ward uses only {engine.fmt_qty(loc.usage_per_hour * 24)} a day."
+                        f"but the ward uses only {engine.fmt_rate(loc.long_rate * 24)} a day."
                     ),
                     "action": None,
                 }
@@ -104,9 +112,14 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
             t["last_seen_zone"],
             t["expected_minutes"],
         )
+        if t["kind"] == "planned":
+            st = engine.TransferState("planned", "Planned", t["explanation"], False)
+        elif t["status"] == "withdrawn" and t["withdrawn_reason"]:
+            st = engine.TransferState(st.state, st.label, t["withdrawn_reason"], False)
         transfers.append(
             {
                 "id": t["id"],
+                "kind": t["kind"],
                 "from_id": t["from_id"],
                 "from_name": names[t["from_id"]],
                 "to_id": t["to_id"],
@@ -121,6 +134,8 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
                 "explanation": t["explanation"],
                 "reasons": json.loads(t["reasons"]),
                 "donor_check": t["donor_check"],
+                "ruled_out": list(json.loads(t["ruled_out"]).values()),
+                "withdrawn_reason": t["withdrawn_reason"],
                 "expiry_rescue": t["expiry_rescue"],
                 "created_at": t["created_at"],
                 "approved_at": t["approved_at"],
@@ -131,9 +146,27 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
             }
         )
 
+    for t in transfers:
+        if t["state"] == "delayed":
+            alerts.insert(
+                0,
+                {
+                    "id": f"delay-{t['id']}",
+                    "kind": "delay",
+                    "location_id": t["to_id"],
+                    "title": f"Transfer to {t['to_name']} is delayed",
+                    "detail": f"{t['qty']} sets from {t['from_name']}. {t['state_detail']}",
+                    "action": "SMS sent to the runner and the supervisor.",
+                },
+            )
+
     audit = [
-        dict(r) for r in conn.execute("SELECT id, at, actor, action, detail FROM audit_log ORDER BY id DESC LIMIT 20")
+        dict(r) for r in conn.execute("SELECT id, at, actor, action, detail FROM audit_log ORDER BY id DESC LIMIT 30")
     ]
+    sms = [
+        dict(r) for r in conn.execute("SELECT id, at, to_name, to_number, body FROM sms ORDER BY id DESC LIMIT 20")
+    ]
+    m = forecast.get().metrics
 
     return {
         # Microseconds when this snapshot was built. Clients drop any snapshot older than the one they
@@ -147,15 +180,30 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
         "transfers": transfers,
         "impact": impact(conn, wards, transfers),
         "audit": audit,
+        "sms": sms,
+        "demo": {
+            "forecast_mode": mode(conn),
+            "busy": db.get_kv(conn, "busy", []),
+            "bulk_done": db.get_kv(conn, "bulk_done", False),
+            "busy_options": {k: v["why"] for k, v in seed.BUSY.items()},
+            "model": {
+                "model_mae": round(m.model_mae, 2),
+                "simple_mae": round(m.simple_mae, 2),
+                "train_rows": m.train_rows,
+                "history_days": forecast.HISTORY_DAYS,
+                "test_days": forecast.TEST_DAYS,
+            },
+        },
     }
 
 
 def impact(conn: sqlite3.Connection, wards: list[dict], transfers: list[dict]) -> dict[str, Any]:
     baseline = db.get_kv(conn, "baseline")
     ward_rows = [w for w in wards if w["kind"] == "ward"]
-    delivered = [t for t in transfers if t["status"] == "delivered"]
+    rescue = [t for t in transfers if t["kind"] == "rescue"]
+    delivered = [t for t in rescue if t["status"] == "delivered"]
     rescued = sum(t["expiry_rescue"] for t in delivered)
-    started = [t for t in transfers if t["scanned_out_at"]]
+    started = [t for t in rescue if t["scanned_out_at"]]
     scans_done = sum(1 for t in started for k in ("scanned_out_at", "scanned_in_at") if t[k])
 
     comparison = []
@@ -198,7 +246,7 @@ def impact(conn: sqlite3.Connection, wards: list[dict], transfers: list[dict]) -
             "wards_total": len(ward_rows),
         },
         "governance": {
-            "approved": sum(1 for t in transfers if t["approved_at"]),
+            "approved": sum(1 for t in rescue if t["approved_at"]),
             "handovers_scanned": scans_done,
             "handovers_expected": len(started) * 2,
         },

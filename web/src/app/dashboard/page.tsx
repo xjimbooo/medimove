@@ -4,6 +4,8 @@ import { useState } from "react";
 import { AlertBanner } from "@/components/dashboard/AlertBanner";
 import { AuditLog } from "@/components/dashboard/AuditLog";
 import { DemoControls } from "@/components/dashboard/DemoControls";
+import { DemoScenarios } from "@/components/dashboard/DemoScenarios";
+import { SmsPanel } from "@/components/dashboard/SmsPanel";
 import { FloorMap } from "@/components/dashboard/FloorMap";
 import { ImpactPanel } from "@/components/dashboard/ImpactPanel";
 import { RecommendationCard } from "@/components/dashboard/RecommendationCard";
@@ -77,6 +79,11 @@ export default function DashboardPage() {
               </div>
 
               <DemoControls snap={snap} busy={busy} run={run} />
+
+              <div className="row two">
+                <DemoScenarios snap={snap} busy={busy} run={run} />
+                <SmsPanel messages={snap.sms} />
+              </div>
             </>
           )}
         </div>

@@ -102,6 +102,25 @@ def test_uses_a_later_batch_when_the_first_is_too_small():
     assert (rec.from_id, rec.batch_id, rec.qty) == ("d", "D2", 24)
 
 
+def test_forecast_curve_drives_stockout_and_shortfall():
+    # 40 sets; the forecast expects 5 an hour for 8 hours, then 2.
+    so = engine.stockout(40, 8, NOW, DELIVERY, curve=[5.0] * 8 + [2.0] * 16, tail_rate=2)
+    assert so.hours_left == 8
+    assert so.need == 40
+    assert so.shortfall == 0
+    so = engine.stockout(40, 8, NOW, DELIVERY, curve=[6.0] * 24, tail_rate=2)
+    assert so.shortfall == 8
+
+
+def test_stock_already_promised_is_not_offered_twice():
+    store, a, b, c, d = story()
+    c.committed_out = 100  # Ward C already promised most of its stock elsewhere
+    rec = engine.recommend(b, [store, a, b, c, d], NOW)
+    assert rec is not None
+    assert rec.from_id != "c"
+    assert "transfers already promised" in rec.ruled_out["c"]
+
+
 def test_signal_gap_shows_last_seen_not_lost():
     out = datetime(2026, 12, 8, 23, 10)
     lift = datetime(2026, 12, 8, 23, 14)

@@ -1,6 +1,16 @@
 "use client";
 
-import { ArrowLeftRight, ClipboardList, LayoutDashboard, Leaf, Map, PlayCircle, Table2 } from "lucide-react";
+import {
+  ArrowLeftRight,
+  ClipboardList,
+  LayoutDashboard,
+  Leaf,
+  Map,
+  MessageSquareText,
+  PlayCircle,
+  SlidersHorizontal,
+  Table2,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -13,6 +23,8 @@ const NAV = [
   { id: "impact", label: "ESG impact", icon: Leaf },
   { id: "audit", label: "Audit log", icon: ClipboardList },
   { id: "demo", label: "Demo story", icon: PlayCircle },
+  { id: "controls", label: "Demo controls", icon: SlidersHorizontal },
+  { id: "sms", label: "SMS", icon: MessageSquareText },
 ];
 
 export function Sidebar() {

@@ -42,6 +42,16 @@ export function RecommendationCard({ rec, busy, onDecide }: Props) {
       <div className="donor-check">
         <span className="check">✓</span> Donor safety: {rec.donor_check}
       </div>
+      {rec.ruled_out.length > 0 && (
+        <div className="ruled-out">
+          <div className="ruled-out-title">Ruled out</div>
+          <ul>
+            {rec.ruled_out.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <input
         className="note"
         placeholder="Note for the log (optional)"

@@ -1,4 +1,4 @@
-import { CalendarClock, CircleCheck, TriangleAlert } from "lucide-react";
+import { CalendarClock, CircleCheck, Hourglass, TriangleAlert } from "lucide-react";
 import type { Alert } from "@/lib/types";
 
 export function AlertBanner({ alerts }: { alerts: Alert[] }) {
@@ -14,9 +14,17 @@ export function AlertBanner({ alerts }: { alerts: Alert[] }) {
         <div className="alerts">
           {alerts.map((a) => (
             <div key={a.id} className={`alert ${a.kind}`}>
-              {a.kind === "shortage" ? <TriangleAlert size={20} /> : <CalendarClock size={20} />}
+              {a.kind === "shortage" ? (
+                <TriangleAlert size={20} />
+              ) : a.kind === "delay" ? (
+                <Hourglass size={20} />
+              ) : (
+                <CalendarClock size={20} />
+              )}
               <div>
-                <div className="alert-kind">{a.kind === "shortage" ? "Shortage risk" : "Expiry risk"}</div>
+                <div className="alert-kind">
+                  {a.kind === "shortage" ? "Shortage risk" : a.kind === "delay" ? "Delayed transfer" : "Expiry risk"}
+                </div>
                 <div className="alert-title">{a.title}</div>
                 <div className="alert-detail">{a.detail}</div>
                 {a.action && <div className="alert-action">{a.action}</div>}

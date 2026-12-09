@@ -1,4 +1,4 @@
-import { Check, Clock, RotateCcw } from "lucide-react";
+import { Check } from "lucide-react";
 import type { Snapshot, Transfer } from "@/lib/types";
 
 type Step = { path: string; body?: unknown };
@@ -18,8 +18,10 @@ type Scene = {
  * those screens exist; scans go through the same POST /scans the runner phone will use.
  */
 export function DemoControls({ snap, busy, run }: Props) {
-  // The transfer the story follows: the latest one that wasn't rejected.
-  const t: Transfer | undefined = snap.transfers.find((x) => x.status !== "rejected");
+  // The transfer the story follows: the latest rescue that is still live (not rejected or replaced).
+  const t: Transfer | undefined = snap.transfers.find(
+    (x) => x.kind === "rescue" && x.status !== "rejected" && x.status !== "withdrawn",
+  );
   const inLift = !!t && t.status === "in_transit" && !!t.last_seen_zone?.toLowerCase().includes("lift");
 
   const scenes: Scene[] = [
@@ -27,8 +29,8 @@ export function DemoControls({ snap, busy, run }: Props) {
       title: "The 4 AM problem",
       story: "Nurse Aina counts 40 sets on Ward B's shelf. Usage has jumped to 8 an hour.",
       button: "Spike Ward B",
-      done: snap.transfers.length > 0,
-      ready: snap.transfers.length === 0,
+      done: snap.transfers.some((x) => x.kind === "rescue"),
+      ready: !snap.transfers.some((x) => x.kind === "rescue"),
       steps: [{ path: "/demo/spike" }],
     },
     {
@@ -86,15 +88,10 @@ export function DemoControls({ snap, busy, run }: Props) {
       <div className="panel-head">
         <div>
           <h2>Demo Story</h2>
-          <p className="muted">Stands in for the nurse and runner phones. Figures are made up for the demo.</p>
-        </div>
-        <div className="panel-tools">
-          <button disabled={busy} onClick={() => run({ path: "/demo/advance", body: { minutes: 10 } })}>
-            <Clock size={16} /> +10 min
-          </button>
-          <button disabled={busy} onClick={() => run({ path: "/demo/reset" })}>
-            <RotateCcw size={16} /> Reset
-          </button>
+          <p className="muted">
+            Stands in for the nurse and runner phones. Figures are made up for the demo. Restart and time controls are in
+            Demo Controls below.
+          </p>
         </div>
       </div>
       <ol className="scenes">
@@ -114,7 +111,9 @@ export function DemoControls({ snap, busy, run }: Props) {
         ))}
       </ol>
       {inLift && t?.state !== "last_seen" && (
-        <p className="demo-hint">Tip: after entering the lift, press +10 min to show the signal gap on the map.</p>
+        <p className="demo-hint">
+          Tip: press Skip 5 minutes in Demo Controls to show the signal gap on the map (last seen, not missing).
+        </p>
       )}
     </section>
   );

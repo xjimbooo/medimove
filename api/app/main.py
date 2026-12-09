@@ -7,13 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
-from app import db, seed, services, snapshot
+from app import db, forecast, seed, services, snapshot
 from app.config import settings
 from app.ws import hub
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    forecast.get()  # train the demand model now (a few seconds) rather than on the first request
     seed.seed_if_empty()
     yield
 
@@ -133,3 +134,33 @@ class Advance(BaseModel):
 @app.post("/demo/advance")
 async def demo_advance(body: Advance) -> dict[str, Any]:
     return await change(services.advance, body.minutes)
+
+
+@app.post("/demo/delay")
+async def demo_delay() -> dict[str, Any]:
+    """Make the current run take more than 15 minutes while the phone keeps reporting."""
+    return await change(services.delay)
+
+
+class Busy(BaseModel):
+    ward_id: str
+
+
+@app.post("/demo/busy")
+async def demo_busy(body: Busy) -> dict[str, Any]:
+    return await change(services.make_busy, body.ward_id)
+
+
+@app.post("/demo/bulk-transfer")
+async def demo_bulk_transfer() -> dict[str, Any]:
+    return await change(services.bulk_transfer)
+
+
+class ForecastMode(BaseModel):
+    mode: Literal["ai", "simple"]
+
+
+@app.post("/forecast-mode")
+async def forecast_mode(body: ForecastMode) -> dict[str, Any]:
+    """Switch between the AI forecast and the simple rule (stock ÷ current usage)."""
+    return await change(services.set_mode, body.mode)

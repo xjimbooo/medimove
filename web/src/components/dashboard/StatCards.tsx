@@ -6,7 +6,9 @@ export function StatCards({ snap }: { snap: Snapshot }) {
   const store = snap.wards.find((w) => w.kind === "store");
   const short = wards.filter((w) => w.shortfall > 0);
   const expiring = wards.reduce((s, w) => s + w.expiring_unused, 0);
-  const active = snap.transfers.filter((t) => t.status === "approved" || t.status === "in_transit");
+  const active = snap.transfers.filter(
+    (t) => t.kind === "rescue" && (t.status === "approved" || t.status === "in_transit"),
+  );
 
   const cards = [
     {

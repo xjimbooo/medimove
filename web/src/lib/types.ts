@@ -8,12 +8,15 @@ export type Batch = { id: string; qty: number; expires_at: string; spare: number
 export type Ward = {
   id: string;
   name: string;
-  kind: "store" | "ward";
+  kind: "store" | "ward" | "theatre";
   map_x: number;
   map_y: number;
   stock: number;
   usage_per_hour: number;
   usage_per_day: number;
+  typical_per_hour: number;
+  /** Average sets an hour the AI forecast expects until the next delivery; null with the simple rule. */
+  forecast_per_hour: number | null;
   safe_min: number;
   counted_at: string;
   next_delivery_at: string;
@@ -27,25 +30,32 @@ export type Ward = {
 
 export type Alert = {
   id: string;
-  kind: "shortage" | "expiry";
+  kind: "shortage" | "expiry" | "delay";
   location_id: string;
   title: string;
   detail: string;
   action: string | null;
 };
 
-export type TransferStatus = "proposed" | "approved" | "rejected" | "in_transit" | "delivered";
+export type TransferStatus = "proposed" | "approved" | "rejected" | "withdrawn" | "in_transit" | "delivered";
 export type TransferState =
   | "awaiting_approval"
   | "approved"
   | "rejected"
+  | "withdrawn"
   | "in_transit"
   | "delayed"
   | "last_seen"
-  | "confirmed";
+  | "confirmed"
+  | "planned";
 
 export type Transfer = {
   id: number;
+  /** rescue: proposed by MediMove and approved by a supervisor. planned: a scheduled move (theatre). */
+  kind: "rescue" | "planned";
+  /** Why other wards couldn't give, e.g. "Ward C can't give 24: it needs about 122 of its 120 sets…". */
+  ruled_out: string[];
+  withdrawn_reason: string | null;
   from_id: string;
   from_name: string;
   to_id: string;
@@ -79,6 +89,20 @@ export type Impact = {
 
 export type AuditEntry = { id: number; at: string; actor: string; action: string; detail: string };
 
+/** Simulated SMS: stored and shown, never actually sent. */
+export type Sms = { id: number; at: string; to_name: string; to_number: string; body: string };
+
+export type ForecastMode = "ai" | "simple";
+
+export type DemoState = {
+  forecast_mode: ForecastMode;
+  busy: string[];
+  bulk_done: boolean;
+  busy_options: Record<string, string>;
+  /** Average error in sets per hour on held-out simulated days. */
+  model: { model_mae: number; simple_mae: number; train_rows: number; history_days: number; test_days: number };
+};
+
 export type Snapshot = {
   /** Build time in microseconds; newer snapshots have a larger rev. */
   rev: number;
@@ -90,4 +114,6 @@ export type Snapshot = {
   transfers: Transfer[];
   impact: Impact;
   audit: AuditEntry[];
+  sms: Sms[];
+  demo: DemoState;
 };
