@@ -7,3 +7,6 @@ alembic==1.20.1
 # Pure-Python PostgreSQL driver (psycopg's native DLL is blocked here too)
 pg8000==1.31.8
 python-dotenv==1.2.4
+# The demand forecast (app/forecast.py)
+scikit-learn==1.9.1
+numpy==2.5.5

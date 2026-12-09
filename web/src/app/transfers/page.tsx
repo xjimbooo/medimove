@@ -121,6 +121,31 @@ function RequestForm() {
   );
 }
 
+function SuggestionBox({ t }: { t: Transfer }) {
+  const d = t.details!;
+  return (
+    <div className="suggestion-box">
+      <div className="ruled-out-title">Why MediMove suggests this ({d.method === "ai" ? "AI forecast" : "simple rule"})</div>
+      <ul>
+        {d.reasons.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+      <div className="donor-check">✓ Donor safety: {d.donor_check}</div>
+      {d.ruled_out.length > 0 && (
+        <>
+          <div className="ruled-out-title">Ruled out</div>
+          <ul>
+            {d.ruled_out.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
 function TransferTable({ title, rows, empty, decide }: { title: string; rows: Transfer[]; empty: string; decide?: boolean }) {
   const { role } = useRole();
   const { post, busy, error, clearError } = useAction();
@@ -169,6 +194,12 @@ function TransferTable({ title, rows, empty, decide }: { title: string; rows: Tr
                     </td>
                     <td>
                       {t.qty} {t.unit} · {t.item_name}
+                      {t.kind === "rescue" && (
+                        <div className="sub">
+                          <span className="pill ai-pill">MediMove suggestion</span>
+                          {t.expiry_rescue > 0 && <span className="pill status-good">rescues {t.expiry_rescue} from expiry</span>}
+                        </div>
+                      )}
                       {t.reason && <div className="sub muted">“{t.reason}”</div>}
                     </td>
                     <td>{route(t)}</td>
@@ -208,6 +239,7 @@ function TransferTable({ title, rows, empty, decide }: { title: string; rows: Tr
                   {open === t.id && detail.data?.id === t.id && (
                     <tr className="batches-row">
                       <td colSpan={6}>
+                        {detail.data.details && <SuggestionBox t={detail.data} />}
                         <Timeline events={detail.data.events ?? []} />
                       </td>
                     </tr>

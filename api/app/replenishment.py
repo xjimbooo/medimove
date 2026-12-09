@@ -49,10 +49,11 @@ def update_par(session: Session, actor: Actor, par_id: int, min_qty: int, par_qt
 
 
 def _incoming(session: Session) -> dict[tuple[int, int], int]:
-    """Stock already on its way to each (location, item): open transfers."""
+    """Stock already on its way to each (location, item). MediMove's own suggestions ("proposed")
+    don't count: they may be rejected, and they are withdrawn once a top-up covers the need."""
     rows = session.execute(
         select(Transfer.to_location_id, Transfer.item_id, func.sum(Transfer.qty))
-        .where(Transfer.status.in_(OPEN_TRANSFER))
+        .where(Transfer.status.in_(("requested", "approved", "in_transit")))
         .group_by(Transfer.to_location_id, Transfer.item_id)
     )
     return {(loc, item): int(q) for loc, item, q in rows}

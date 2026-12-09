@@ -351,6 +351,8 @@ def to_dict(t: Transfer, with_events: bool = False) -> dict[str, Any]:
         "received_at": t.received_at.isoformat() if t.received_at else None,
         "last_seen_zone": t.last_seen_zone,
         "last_seen_at": t.last_seen_at.isoformat() if t.last_seen_at else None,
+        "details": t.details,
+        "expiry_rescue": t.expiry_rescue or 0,
     }
     if with_events:
         out["events"] = [

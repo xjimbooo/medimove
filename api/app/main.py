@@ -8,9 +8,12 @@ from sqlalchemy.orm import Session
 
 from starlette.concurrency import run_in_threadpool
 
-from app import clock, replenishment, routes_ops, routes_replenish, routes_transfers, stock
+from pydantic import BaseModel
+
+from app import clock, forecast, insights, replenishment, routes_ops, routes_replenish, routes_transfers, stock, suggest
+from app.actor import require
 from app.db import SessionLocal
-from app.ledger import LedgerError
+from app.ledger import Actor, LedgerError
 from app.live import hub
 from app.config import settings
 from app.db import get_session
@@ -34,9 +37,59 @@ app.include_router(routes_replenish.router)
 
 
 def _refresh_alerts() -> None:
+    """After a change: MediMove's suggestions and SMS first (they can add transfers), then alerts."""
     with SessionLocal() as s:
+        suggest.analyse(s)
         replenishment.refresh_alerts(s)
         s.commit()
+
+
+@app.on_event("startup")
+def _train_model() -> None:
+    """Train the forecast now (a few seconds) rather than on the first request, then look at the
+    current state once, so suggestions and alerts are there before anyone changes anything."""
+    try:
+        with SessionLocal() as s:
+            forecast.get(s)
+        _refresh_alerts()
+    except Exception:  # an empty or unmigrated database: train later, on first use
+        pass
+
+
+@app.get("/insights", tags=["ai"])
+def get_insights(db: DB, location_id: int | None = None, method: str | None = None) -> dict[str, Any]:
+    """Per ward and item: use per hour until the 07:00 top-up, run-out time, shortfall, stock expiring unused."""
+    if method is not None and method not in insights.MODES:
+        raise HTTPException(422, f"method must be one of {insights.MODES}")
+    outs = insights.outlooks(db, method)
+    if location_id is not None:
+        outs = [o for o in outs if o.row.location.id == location_id]
+    return {
+        "method": method or insights.mode(db),
+        "next_topup": insights.next_topup(clock.now()).isoformat(),
+        "rows": [o.to_dict() for o in outs],
+        "model": insights.model_info(db),
+    }
+
+
+class ForecastMode(BaseModel):
+    mode: str
+
+
+@app.post("/settings/forecast-mode", tags=["ai"])
+def set_forecast_mode(body: ForecastMode, db: DB, actor: Annotated[Actor, Depends(require("supervisor", "admin", to="change the forecast"))]) -> dict[str, Any]:
+    if body.mode not in insights.MODES:
+        raise HTTPException(422, f"mode must be one of {insights.MODES}")
+    insights.set_mode(db, body.mode)
+    replenishment.audit(db, actor, "Forecast changed", "setting", None, mode=body.mode)
+    db.commit()
+    return insights.model_info(db)
+
+
+@app.get("/notifications", tags=["ai"])
+def list_notifications(db: DB, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> list[dict[str, Any]]:
+    """Simulated SMS (stored and shown; nothing is sent)."""
+    return suggest.notifications(db, limit)
 
 
 @app.middleware("http")

@@ -258,6 +258,9 @@ class Transfer(Base):
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_seen_zone: Mapped[str | None] = mapped_column(String(80))
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # For MediMove's suggestions: reasons, wards ruled out, donor check, forecast used.
+    details: Mapped[dict | None] = mapped_column(JSON)
+    expiry_rescue: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     item: Mapped[Item] = relationship()
     from_location: Mapped[Location] = relationship(foreign_keys=[from_location_id])
@@ -396,6 +399,29 @@ class Alert(Base):
     message: Mapped[str] = mapped_column(Text)
     opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class Setting(Base):
+    """Small app-wide settings, e.g. which forecast to use."""
+
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON)
+
+
+class Notification(Base):
+    """A simulated SMS. Stored and shown on screen; nothing is sent. `key` stops repeats."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(80), unique=True)
+    to_role: Mapped[str] = mapped_column(String(20))
+    to_name: Mapped[str] = mapped_column(String(80))
+    to_number: Mapped[str] = mapped_column(String(30))
+    body: Mapped[str] = mapped_column(Text)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class AuditLog(Base):

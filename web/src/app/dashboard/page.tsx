@@ -1,10 +1,10 @@
 "use client";
 
-import { Boxes, CalendarClock, CircleSlash, PackageX, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Boxes, BrainCircuit, CalendarClock, CircleSlash, PackageX, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { StatusPill } from "@/components/StatusPill";
 import { rm } from "@/lib/format";
-import type { StockRow, StockStatus, Summary } from "@/lib/types";
+import type { Insights, StockRow, StockStatus, Summary, Transfer } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 const CARDS: { status: StockStatus | null; title: string; caption: string; tone: string; icon: LucideIcon }[] = [
@@ -21,6 +21,11 @@ const ORDER: StockStatus[] = ["out", "expired", "low", "expiring"];
 export default function DashboardPage() {
   const summary = useApi<Summary>("/summary");
   const stock = useApi<StockRow[]>("/stock");
+  const insights = useApi<Insights>("/insights");
+  const transfers = useApi<Transfer[]>("/transfers");
+  const aiShort = (insights.data?.rows ?? []).filter((r) => r.shortfall > 0);
+  const aiExpiring = (insights.data?.rows ?? []).reduce((s, r) => s + r.expiring_unused, 0);
+  const suggested = (transfers.data ?? []).filter((t) => t.kind === "rescue" && t.status === "proposed");
   const error = summary.error ?? stock.error;
 
   const attention = (stock.data ?? [])
@@ -50,6 +55,41 @@ export default function DashboardPage() {
             );
           })}
         </div>
+      )}
+
+      {insights.data && (
+        <section className="card ai-card">
+          <div className="panel-head">
+            <h2>
+              <BrainCircuit size={20} /> MediMove forecast
+            </h2>
+            <Link className="link" href="/insights">
+              Details →
+            </Link>
+          </div>
+          <div className="ai-grid">
+            <Link href="/insights" className="ai-fact">
+              <span className={`ai-num ${aiShort.length ? "bad" : ""}`}>{aiShort.length}</span>
+              <span>
+                ward items will run short before the {new Date(insights.data.next_topup).toLocaleTimeString("en-GB", { hour: "numeric", hour12: true })}{" "}
+                top-up
+              </span>
+            </Link>
+            <Link href="/insights" className="ai-fact">
+              <span className={`ai-num ${aiExpiring ? "warn" : ""}`}>{aiExpiring}</span>
+              <span>units will expire before the ward can use them</span>
+            </Link>
+            <Link href="/transfers" className="ai-fact">
+              <span className={`ai-num ${suggested.length ? "info" : ""}`}>{suggested.length}</span>
+              <span>suggested moves waiting for a supervisor</span>
+            </Link>
+          </div>
+          {suggested.slice(0, 3).map((t) => (
+            <p key={t.id} className="ai-suggestion">
+              <strong>{t.number}:</strong> {t.reason}
+            </p>
+          ))}
+        </section>
       )}
 
       <div className="row two">

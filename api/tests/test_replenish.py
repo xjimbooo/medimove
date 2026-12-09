@@ -34,7 +34,8 @@ def test_below_min_is_suggested_topped_up_and_the_alert_closes(client):
     assert ("low", locs["WARD-A"], sku) in alert_keys(client)
 
     sugg = next(s for s in client.get("/top-ups/suggestions").json() if s["location_id"] == locs["WARD-A"] and s["item_id"] == sku)
-    assert sugg["urgent"] and sugg["qty"] == ward["par_qty"] - ward["qty"]
+    # Anything already on its way (including a MediMove suggestion) is not suggested twice.
+    assert sugg["urgent"] and sugg["qty"] == ward["par_qty"] - ward["qty"] - sugg["incoming"]
 
     assert client.post("/top-ups", headers=NURSE, json={"lines": [sugg]}).status_code == 403
     r = client.post("/top-ups", headers=STORE, json={"lines": [sugg]})

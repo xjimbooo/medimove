@@ -4,6 +4,8 @@ import {
   ArrowLeftRight,
   Bell,
   Boxes,
+  BrainCircuit,
+  MessageSquareText,
   CalendarClock,
   ClipboardCheck,
   RefreshCw,
@@ -37,6 +39,7 @@ const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/stock", label: "Stock", icon: Table2 },
   { href: "/catalogue", label: "Catalogue", icon: Boxes },
+  { href: "/insights", label: "AI forecast", icon: BrainCircuit },
   { href: "/transfers", label: "Transfers", icon: ArrowLeftRight },
   { href: "/replenish", label: "Replenishment", icon: RefreshCw, roles: STORE_ROLES },
   { href: "/receiving", label: "Receiving", icon: PackagePlus, roles: STORE_ROLES },
@@ -48,6 +51,7 @@ const NAV: NavItem[] = [
   { href: "/par-levels", label: "Par levels", icon: SlidersHorizontal, roles: ["supervisor", "admin"] },
   { href: "/labels", label: "Shelf labels", icon: QrCode, roles: STORE_ROLES },
   { href: "/ledger", label: "Ledger", icon: ScrollText, roles: STORE_ROLES },
+  { href: "/messages", label: "SMS", icon: MessageSquareText },
 ];
 
 const TITLES: Record<string, string> = {
@@ -60,6 +64,8 @@ const TITLES: Record<string, string> = {
   "/expiry": "Expiry",
   "/par-levels": "Par levels",
   "/alerts": "Alerts",
+  "/insights": "AI forecast",
+  "/messages": "SMS",
   "/receiving": "Receiving",
   "/issue": "Issue to ward",
   "/use": "Record use",
@@ -75,12 +81,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => setToday(longDate(new Date())), []);
 
   const { connected } = useLive();
-  const alerts = useApi<Alert[]>(pathname.startsWith("/m") ? null : "/alerts");
+  // Phone screens are /m and /m/... (not every path starting with "m", like /messages).
+  const phone = pathname === "/m" || pathname.startsWith("/m/");
+  const alerts = useApi<Alert[]>(phone ? null : "/alerts");
   const nav = NAV.filter((n) => !n.roles || n.roles.includes(role));
   const title = TITLES[`/${pathname.split("/")[1]}`] ?? "MediMove";
 
   // Phone screens (/m/...) have their own full-screen layout.
-  if (pathname.startsWith("/m")) return <>{children}</>;
+  if (phone) return <>{children}</>;
 
   return (
     <div className="shell">

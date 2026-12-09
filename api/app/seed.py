@@ -43,6 +43,9 @@ def reset(session: Session) -> None:
 
 
 def run(session: Session) -> dict[str, int]:
+    from app import forecast
+
+    forecast.reset()  # the model was trained on the data being replaced
     rng = random.Random(2026)
     today = clock.today()
     go_live = clock.now() - timedelta(days=1)

@@ -148,6 +148,9 @@ export type Transfer = {
   last_seen_zone: string | null;
   last_seen_at: string | null;
   events?: TransferEvent[];
+  /** MediMove suggestions: why, who was ruled out, the donor check. */
+  details: SuggestionDetails | null;
+  expiry_rescue: number;
 };
 
 export type MovementBrief = { id: number; kind: string; batch_id: number; qty: number; from: string | null; to: string | null };
@@ -299,3 +302,48 @@ export type ParLevelRow = {
   max_qty: number;
   typical_daily_use: number;
 };
+
+// ---- Day 5: forecast, insights, suggestions, simulated SMS
+
+export type ForecastMethod = "ai" | "simple";
+
+export type ModelInfo = {
+  mode: ForecastMethod;
+  model_mae: number;
+  simple_mae: number;
+  improvement_pct: number | null;
+  series: number;
+  train_rows: number;
+  test_days: number;
+  history_days: number;
+  simulated: boolean;
+};
+
+export type OutlookRow = {
+  location_id: number;
+  location_name: string;
+  item_id: number;
+  sku: string;
+  item_name: string;
+  unit: string;
+  stock: number;
+  incoming: number;
+  min_qty: number | null;
+  rate_per_hour: number;
+  daily_rate: number;
+  hours_to_topup: number;
+  need: number;
+  shortfall: number;
+  runs_out_at: string | null;
+  expiring_unused: number;
+  /** Use in the last 6 hours compared with usual (1 = usual). */
+  surge: number | null;
+  method: ForecastMethod;
+  batches: { batch_id: number; lot_number: string; expires_on: string; qty: number; spare: number }[];
+};
+
+export type Insights = { method: ForecastMethod; next_topup: string; rows: OutlookRow[]; model: ModelInfo };
+
+export type SuggestionDetails = { reasons: string[]; donor_check: string; ruled_out: string[]; lot: string | null; method: ForecastMethod };
+
+export type Sms = { id: number; to_role: string; to_name: string; to_number: string; body: string; sent_at: string };
