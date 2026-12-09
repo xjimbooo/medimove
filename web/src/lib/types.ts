@@ -76,6 +76,33 @@ export type ItemDetail = Omit<
   "store_qty" | "ward_qty" | "expired_qty" | "short_locations" | "expiring_locations" | "next_expiry" | "status"
 > & { locations: StockRow[] };
 
+export type Supplier = { id: number; name: string; phone: string | null; email: string | null; lead_time_days: number };
+
+export type ReceiptLine = {
+  batch_id: number;
+  item_id: number;
+  sku: string;
+  item_name: string;
+  unit: string;
+  lot_number: string;
+  expires_on: string;
+  qty: number;
+};
+
+export type Receipt = {
+  id: number;
+  number: string;
+  supplier: string;
+  location: string;
+  reference: string | null;
+  received_by: string;
+  received_at: string;
+  lines: ReceiptLine[];
+  warnings?: string[];
+};
+
+export type MovementBrief = { id: number; kind: string; batch_id: number; qty: number; from: string | null; to: string | null };
+
 export type MovementRow = {
   id: number;
   kind: string;

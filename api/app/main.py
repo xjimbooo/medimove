@@ -1,12 +1,13 @@
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import clock, stock
+from app import clock, routes_ops, stock
+from app.ledger import LedgerError
 from app.config import settings
 from app.db import get_session
 from app.models import Batch, Item, Location, Movement, Supplier
@@ -22,6 +23,14 @@ app.add_middleware(
 )
 
 DB = Annotated[Session, Depends(get_session)]
+
+app.include_router(routes_ops.router)
+
+
+@app.exception_handler(LedgerError)
+def ledger_error(_: Request, exc: LedgerError) -> JSONResponse:
+    """A stock rule was broken (not enough stock, expired lot, wrong direction): 409 with the reason."""
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
 @app.get("/", include_in_schema=False)

@@ -30,6 +30,19 @@ def database():
     yield
 
 
+@pytest.fixture(scope="module")
+def reseed():
+    """For test modules that commit changes: start from (and leave) the seeded state."""
+    from app import seed
+    from app.db import SessionLocal
+
+    with SessionLocal() as s:
+        seed.run(s)
+    yield
+    with SessionLocal() as s:
+        seed.run(s)
+
+
 @pytest.fixture()
 def session():
     """A session whose changes are rolled back after the test."""

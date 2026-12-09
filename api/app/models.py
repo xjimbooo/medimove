@@ -178,6 +178,42 @@ class UsageDaily(Base):
     qty: Mapped[int] = mapped_column(Integer)
 
 
+class Receipt(Base):
+    """A delivery received into a location (goods received note). Purchase orders link in on Day 4."""
+
+    __tablename__ = "receipts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"))
+    location_id: Mapped[int] = mapped_column(ForeignKey("locations.id"))
+    reference: Mapped[str | None] = mapped_column(String(60))  # supplier's delivery note number
+    received_by_role: Mapped[str] = mapped_column(String(20))
+    received_by_name: Mapped[str] = mapped_column(String(80))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+    supplier: Mapped[Supplier] = relationship()
+    location: Mapped[Location] = relationship()
+    lines: Mapped[list[ReceiptLine]] = relationship(back_populates="receipt", order_by="ReceiptLine.id")
+
+    @property
+    def number(self) -> str:
+        return f"GRN-{self.id:05d}"
+
+
+class ReceiptLine(Base):
+    __tablename__ = "receipt_lines"
+    __table_args__ = (CheckConstraint("qty > 0", name="receipt_qty_positive"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    receipt_id: Mapped[int] = mapped_column(ForeignKey("receipts.id"), index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id"))
+    qty: Mapped[int] = mapped_column(Integer)
+    movement_id: Mapped[int] = mapped_column(ForeignKey("movements.id"))
+
+    receipt: Mapped[Receipt] = relationship(back_populates="lines")
+    batch: Mapped[Batch] = relationship()
+
+
 class AuditLog(Base):
     """Who did what, for actions that aren't stock movements (approvals, settings, edits)."""
 

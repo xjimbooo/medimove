@@ -1,6 +1,17 @@
 "use client";
 
-import { Boxes, LayoutDashboard, type LucideIcon, ScrollText, Table2 } from "lucide-react";
+import {
+  Boxes,
+  LayoutDashboard,
+  type LucideIcon,
+  PackagePlus,
+  QrCode,
+  ScrollText,
+  Send,
+  Syringe,
+  Table2,
+  Wrench,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -10,17 +21,29 @@ import { ROLES, type Role, useRole } from "@/lib/role";
 type NavItem = { href: string; label: string; icon: LucideIcon; roles?: Role[] };
 
 // Pages arrive day by day (docs/PLAN.md section 7); each lists the roles that see it (none = everyone).
+const STORE_ROLES: Role[] = ["storekeeper", "supervisor", "admin"];
+
 const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/stock", label: "Stock", icon: Table2 },
   { href: "/catalogue", label: "Catalogue", icon: Boxes },
-  { href: "/ledger", label: "Ledger", icon: ScrollText, roles: ["supervisor", "storekeeper", "admin"] },
+  { href: "/receiving", label: "Receiving", icon: PackagePlus, roles: STORE_ROLES },
+  { href: "/issue", label: "Issue to ward", icon: Send, roles: STORE_ROLES },
+  { href: "/use", label: "Record use", icon: Syringe, roles: ["nurse", "supervisor"] },
+  { href: "/adjust", label: "Adjust / dispose", icon: Wrench, roles: STORE_ROLES },
+  { href: "/labels", label: "Shelf labels", icon: QrCode, roles: STORE_ROLES },
+  { href: "/ledger", label: "Ledger", icon: ScrollText, roles: STORE_ROLES },
 ];
 
 const TITLES: Record<string, string> = {
   "/dashboard": "Dashboard",
   "/stock": "Stock",
   "/catalogue": "Catalogue",
+  "/receiving": "Receiving",
+  "/issue": "Issue to ward",
+  "/use": "Record use",
+  "/adjust": "Adjust / dispose",
+  "/labels": "Labels",
   "/ledger": "Stock ledger",
 };
 
