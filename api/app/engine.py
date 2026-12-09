@@ -91,6 +91,13 @@ def max_safe_give(loc: Location, now: datetime) -> int:
     return max(0, math.floor(loc.stock - keep + 1e-9))
 
 
+def usable_before_expiry(receiver: Location, batch: Batch, qty: int, now: datetime) -> int:
+    """How many of qty sets from batch the receiver would use before they expire (so none are wasted there)."""
+    incoming = Batch("__incoming__", qty, batch.expires_at)
+    wasted = expiry_spare([*receiver.batches, incoming], receiver.usage_per_hour, now)[incoming.id]
+    return qty - wasted
+
+
 @dataclass
 class Recommendation:
     to_id: str
@@ -124,12 +131,16 @@ def recommend(receiver: Location, locations: list[Location], now: datetime) -> R
         if safe <= 0:
             continue
         spare = expiry_spare(loc.batches, loc.usage_per_hour, now)
-        expiring = sorted((b for b in loc.batches if spare.get(b.id, 0) > 0), key=lambda b: b.expires_at)
-        batch = expiring[0] if expiring else (min(loc.batches, key=lambda b: b.expires_at) if loc.batches else None)
-        rescue = spare.get(batch.id, 0) if batch else 0
-        qty = min(max(so.shortfall, rescue), safe, int(batch.qty) if batch else 0)
-        if qty >= so.shortfall:
-            options.append((rescue, safe, loc, batch, qty))
+        # One transfer moves one batch. Try batches that would expire unused first, then the rest,
+        # earliest expiry first, and take the first that can cover the shortfall.
+        ordered = sorted(loc.batches, key=lambda b: (spare.get(b.id, 0) == 0, b.expires_at))
+        for batch in ordered:
+            rescue = spare.get(batch.id, 0)
+            qty = min(max(so.shortfall, rescue), safe, math.floor(batch.qty))
+            qty = min(qty, usable_before_expiry(receiver, batch, qty, now))
+            if qty >= so.shortfall:
+                options.append((min(rescue, qty), safe, loc, batch, qty))
+                break
 
     if options:
         options.sort(key=lambda o: (o[0], o[1]), reverse=True)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from typing import Any
 
 from app import db, engine
@@ -135,6 +136,9 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
     ]
 
     return {
+        # Microseconds when this snapshot was built. Clients drop any snapshot older than the one they
+        # show, since a WebSocket push and an HTTP response for nearby changes can arrive in either order.
+        "rev": time.time_ns() // 1000,
         "now": db.iso(now),
         "item": "IV drip sets",
         "wards": wards,

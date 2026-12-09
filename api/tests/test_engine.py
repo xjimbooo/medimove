@@ -82,6 +82,26 @@ def test_says_no_to_unsafe_donor_and_uses_central_store():
     assert "No ward can safely spare" in rec.explanation
 
 
+def test_does_not_send_stock_the_receiver_cannot_use_before_it_expires():
+    store = Location("store", "Central store", "store", 0, 0, DELIVERY, NOW, [Batch("S", 500, NOW + timedelta(days=365))])
+    # Ward B needs 24. Ward C's spare batch expires in 6 hours: Ward B (8 an hour) can use only 48 of it
+    # in that time, so moving all 60 would just move the waste.
+    b = ward("b", "Ward B", 8, [Batch("B1", 40, NOW + timedelta(days=90))])
+    c = ward("c", "Ward C", 0.5, [Batch("C1", 60, NOW + timedelta(hours=6)), Batch("C2", 60, NOW + timedelta(days=90))])
+    rec = engine.recommend(b, [store, b, c], NOW)
+    assert rec is not None
+    assert (rec.from_id, rec.batch_id, rec.qty) == ("c", "C1", 48)
+
+
+def test_uses_a_later_batch_when_the_first_is_too_small():
+    store = Location("store", "Central store", "store", 0, 0, DELIVERY, NOW, [Batch("S", 500, NOW + timedelta(days=365))])
+    b = ward("b", "Ward B", 8, [Batch("B1", 40, NOW + timedelta(days=90))])
+    d = ward("d", "Ward D", 1, [Batch("D1", 10, NOW + timedelta(days=30)), Batch("D2", 60, NOW + timedelta(days=60))])
+    rec = engine.recommend(b, [store, b, d], NOW)
+    assert rec is not None
+    assert (rec.from_id, rec.batch_id, rec.qty) == ("d", "D2", 24)
+
+
 def test_signal_gap_shows_last_seen_not_lost():
     out = datetime(2026, 12, 8, 23, 10)
     lift = datetime(2026, 12, 8, 23, 14)

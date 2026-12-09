@@ -66,6 +66,7 @@ button {
   background: #fff;
   color: var(--text);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 button:hover:not(:disabled) {
@@ -351,11 +352,30 @@ button.primary:hover:not(:disabled) {
   padding-top: 24px;
 }
 
-.error-bar {
-  background: var(--bad-bg);
-  color: var(--bad);
-  padding: 12px 16px;
-  border-radius: 12px;
+/* Errors from actions: fixed in the corner so they show wherever you clicked. */
+.toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 20;
+  max-width: 420px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--bad);
+  color: #fff;
+  padding: 12px 12px 12px 18px;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  font-weight: 600;
+}
+
+.toast .icon-btn {
+  flex-shrink: 0;
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #fff;
+  font-size: 18px;
 }
 
 .row.two {
@@ -374,17 +394,57 @@ button.primary:hover:not(:disabled) {
 @media (max-width: 860px) {
   .shell {
     flex-direction: column;
+    padding: 10px;
+    gap: 10px;
   }
   .sidebar {
-    position: static;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    align-self: stretch;
+    min-width: 0;
     width: auto;
     height: auto;
+    padding: 12px;
+  }
+  .logo {
+    padding: 0 4px 10px;
+    margin-bottom: 10px;
+  }
+  /* Sidebar becomes a horizontal, scrollable menu. */
+  .sidebar nav {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 4px;
+  }
+  .nav-item {
+    flex-shrink: 0;
+    padding: 8px 12px;
+    font-size: 14px;
   }
   .topbar {
     flex-direction: column;
     align-items: flex-start;
   }
+  .topbar-right {
+    flex-wrap: wrap;
+  }
+  .search {
+    min-width: 0;
+    flex: 1;
+  }
+  .user span:last-child {
+    display: none;
+  }
+  .panel-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .panel-tools {
+    flex-wrap: wrap;
+  }
 }
+
 
 /* Cards and panels share one look */
 .card,
@@ -584,8 +644,13 @@ button.primary:hover:not(:disabled) {
 }
 
 /* Stock table */
+.table-wrap {
+  overflow-x: auto;
+}
+
 .stock {
   width: 100%;
+  min-width: 900px;
   border-collapse: collapse;
 }
 
@@ -1013,4 +1078,26 @@ button.primary:hover:not(:disabled) {
   margin: 14px 0 0;
   color: var(--brand);
   font-weight: 600;
+}
+
+/* Phones. Kept last so it wins over the wider breakpoints above. */
+@media (max-width: 600px) {
+  .stats,
+  .esg,
+  .scenes {
+    grid-template-columns: 1fr;
+  }
+  .topbar-date {
+    flex-wrap: wrap;
+  }
+  .audit li {
+    grid-template-columns: 64px 1fr;
+  }
+  .audit li > span:last-child {
+    grid-column: 1 / -1;
+  }
+  .card,
+  .panel {
+    padding: 16px;
+  }
 }

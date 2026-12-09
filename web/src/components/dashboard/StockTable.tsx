@@ -67,6 +67,7 @@ export function StockTable({ wards, item, query, onQuery }: Props) {
         </div>
       </div>
 
+      <div className="table-wrap">
       <table className="stock">
         <thead>
           <tr>
@@ -145,6 +146,7 @@ export function StockTable({ wards, item, query, onQuery }: Props) {
           })}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

@@ -4,6 +4,7 @@ from typing import Any, Callable, Literal
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from app import db, seed, services, snapshot
@@ -45,6 +46,12 @@ async def change(action: Callable[..., None], *args: Any) -> dict[str, Any]:
         raise HTTPException(409, str(e)) from e
     await hub.broadcast({"type": "snapshot", "data": snap})
     return snap
+
+
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    """Opening the API's address in a browser shows its docs instead of a 404."""
+    return RedirectResponse("/docs")
 
 
 @app.get("/health")

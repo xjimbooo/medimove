@@ -15,7 +15,7 @@ import { TransferList } from "@/components/dashboard/TransferList";
 import { useDashboard } from "@/lib/useDashboard";
 
 export default function DashboardPage() {
-  const { snap, connection, error, busy, run } = useDashboard();
+  const { snap, connection, error, clearError, busy, run } = useDashboard();
   const [query, setQuery] = useState("");
 
   return (
@@ -30,7 +30,14 @@ export default function DashboardPage() {
           onQuery={setQuery}
         />
         <div className="body">
-          {error && <div className="error-bar">{error}</div>}
+          {error && (
+            <div className="toast" role="alert">
+              <span>{error}</span>
+              <button className="icon-btn" aria-label="Dismiss" onClick={clearError}>
+                ×
+              </button>
+            </div>
+          )}
           {!snap ? (
             <p className="muted">Waiting for the API…</p>
           ) : (
@@ -39,6 +46,7 @@ export default function DashboardPage() {
 
               <div className="row two">
                 <RecommendationCard
+                  key={snap.recommendation?.id ?? "none"}
                   rec={snap.recommendation}
                   busy={busy}
                   onDecide={(id, d, note) =>

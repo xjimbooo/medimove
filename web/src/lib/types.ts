@@ -80,6 +80,8 @@ export type Impact = {
 export type AuditEntry = { id: number; at: string; actor: string; action: string; detail: string };
 
 export type Snapshot = {
+  /** Build time in microseconds; newer snapshots have a larger rev. */
+  rev: number;
   now: string;
   item: string;
   wards: Ward[];
