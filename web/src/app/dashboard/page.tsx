@@ -96,6 +96,13 @@ export default function DashboardPage() {
         </section>
       )}
 
+      <section className="card map-full">
+        <h2>Live map</h2>
+        <LiveMap />
+      </section>
+
+      <DripMonitor />
+
       <div className="row two">
         <section className="card">
           <h2>Needs attention</h2>
@@ -132,32 +139,23 @@ export default function DashboardPage() {
           )}
         </section>
 
-        {summary.data && (
+        <div className="stack">
+          {summary.data && (
+            <section className="card">
+              <h2>Stock value</h2>
+              <div className="stat-value">{rm(summary.data.stock_value_rm)}</div>
+              <p className="muted">Usable stock across {summary.data.locations} locations, at unit cost.</p>
+              <h2 style={{ marginTop: 20 }}>Expired on shelves</h2>
+              <div className="stat-value red">{rm(summary.data.expired_value_rm)}</div>
+              <p className="muted">Should be quarantined and disposed of (with a reason) so it is never used.</p>
+            </section>
+          )}
           <section className="card">
-            <h2>Stock value</h2>
-            <div className="stat-value">{rm(summary.data.stock_value_rm)}</div>
-            <p className="muted">
-              Usable stock across {summary.data.locations} locations, at unit cost.
-            </p>
-            <h2 style={{ marginTop: 20 }}>Expired on shelves</h2>
-            <div className="stat-value red">{rm(summary.data.expired_value_rm)}</div>
-            <p className="muted">Should be quarantined and disposed of (with a reason) so it is never used.</p>
+            <h2>ESG scoreboard</h2>
+            <EsgBoard />
           </section>
-        )}
+        </div>
       </div>
-
-      <div className="row two map-row">
-        <section className="card">
-          <h2>Live map</h2>
-          <LiveMap />
-        </section>
-        <section className="card">
-          <h2>ESG scoreboard</h2>
-          <EsgBoard />
-        </section>
-      </div>
-
-      <DripMonitor />
 
       <DemoPanel />
     </>

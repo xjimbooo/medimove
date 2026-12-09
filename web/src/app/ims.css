@@ -1425,3 +1425,10 @@ button.big {
   .drop.falling, .drip-alert, .drip-drawer { animation: none; }
   .drip-bar span, .drip-card { transition: none; }
 }
+
+/* Dashboard order: forecast, full-width live map, dripometer, then the two columns. */
+.card.map-full { margin-top: 20px; }
+.panel.drip + .row.two { margin-top: 20px; }
+.stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+/* Full-width card: the map can be a little bigger. */
+.card.map-full .live-map > svg { max-height: 470px; }
