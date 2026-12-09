@@ -1,1 +1,66 @@
 # MediMove
+
+Hospital inventory management system (IMS) for ward consumables, built for AI NXT 2026. All data is made up for the demo. The plan is in [docs/PLAN.md](docs/PLAN.md).
+
+## Structure
+
+- `api/`: FastAPI, SQLAlchemy 2, Alembic migrations, PostgreSQL. Stock only changes through the ledger (`api/app/ledger.py`).
+- `web/`: Next.js (App Router, TypeScript), plain CSS, lucide icons.
+- `.env` (repo root, not committed): `DATABASE_URL`, `TEST_DATABASE_URL`.
+
+## First-time setup (Windows)
+
+PostgreSQL 17 runs locally as the `postgresql-17` service with databases `medimove` and `medimove_test`. Create `.env` in the repo root:
+
+```
+DATABASE_URL=postgresql+pg8000://postgres:<password>@localhost:5432/medimove
+TEST_DATABASE_URL=postgresql+pg8000://postgres:<password>@localhost:5432/medimove_test
+```
+
+API (this PC's Application Control blocks compiled Python add-ons, so SQLAlchemy is installed as pure Python and the driver is pure-Python pg8000; run tools with `python -m`, not their `.exe` launchers):
+
+```powershell
+cd api
+py -3.12 -m venv .venv
+$env:DISABLE_SQLALCHEMY_CEXT = "1"
+.venv\Scripts\python -m pip install --no-binary sqlalchemy -r requirements-dev.txt
+.venv\Scripts\python -m alembic upgrade head
+.venv\Scripts\python -m app.seed
+```
+
+Web (`npm install` also copies Next.js's WebAssembly compiler into place, because the native one is blocked here):
+
+```powershell
+cd web
+npm install
+```
+
+## Run
+
+```powershell
+api\.venv\Scripts\python -m uvicorn app.main:app --app-dir api --reload --port 8000
+```
+
+```powershell
+npm --prefix web run dev
+```
+
+Open http://localhost:3000. API docs: http://localhost:8000/docs.
+
+## Reset demo data
+
+```powershell
+cd api
+.venv\Scripts\python -m app.seed
+```
+
+Wipes the database and loads the demo catalogue (30 items, 8 locations, 3 suppliers), opening stock through the ledger, and 90 days of simulated usage.
+
+## Tests
+
+```powershell
+cd api
+.venv\Scripts\python -m pytest
+```
+
+Tests use `TEST_DATABASE_URL` only: they run the migrations, seed, and check the ledger rules and stock statuses.

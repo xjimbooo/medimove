@@ -1,0 +1,177 @@
+from typing import Annotated, Any
+
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app import clock, stock
+from app.config import settings
+from app.db import get_session
+from app.models import Batch, Item, Location, Movement, Supplier
+
+app = FastAPI(title="MediMove IMS API", version=settings.version)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+DB = Annotated[Session, Depends(get_session)]
+
+
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    return RedirectResponse("/docs")
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok", "version": settings.version}
+
+
+@app.get("/summary")
+def get_summary(db: DB) -> dict[str, Any]:
+    """Numbers for the dashboard's stat cards."""
+    return stock.summary(db)
+
+
+@app.get("/locations")
+def list_locations(db: DB) -> list[dict[str, Any]]:
+    return [
+        {"id": l.id, "code": l.code, "name": l.name, "kind": l.kind, "map_x": l.map_x, "map_y": l.map_y}
+        for l in db.scalars(select(Location).where(Location.active).order_by(Location.id))
+    ]
+
+
+@app.get("/suppliers")
+def list_suppliers(db: DB) -> list[dict[str, Any]]:
+    return [
+        {"id": s.id, "name": s.name, "phone": s.phone, "email": s.email, "lead_time_days": s.lead_time_days}
+        for s in db.scalars(select(Supplier).order_by(Supplier.name))
+    ]
+
+
+@app.get("/items")
+def list_items(db: DB, q: str | None = None, category: str | None = None) -> list[dict[str, Any]]:
+    """Catalogue with stock totals: in the store, on wards, and where it is short or expiring."""
+    today = clock.today()
+    query = select(Item).where(Item.active).order_by(Item.sku)
+    if q:
+        like = f"%{q}%"
+        query = query.where(or_(Item.name.ilike(like), Item.sku.ilike(like), Item.barcode.ilike(like)))
+    if category:
+        query = query.where(Item.category == category)
+    items = list(db.scalars(query))
+    by_item: dict[int, list[stock.Row]] = {}
+    for r in stock.rows(db):
+        by_item.setdefault(r.item.id, []).append(r)
+
+    out = []
+    for item in items:
+        rs = by_item.get(item.id, [])
+        statuses = [r.status(today) for r in rs]
+        expiries = [b.expires_on for r in rs for b, _ in r.batches if b.expires_on >= today]
+        out.append(
+            {
+                "id": item.id,
+                "sku": item.sku,
+                "name": item.name,
+                "category": item.category,
+                "unit": item.unit,
+                "pack_size": item.pack_size,
+                "unit_cost": float(item.unit_cost),
+                "barcode": item.barcode,
+                "supplier": item.default_supplier.name if item.default_supplier else None,
+                "store_qty": sum(r.usable(today) for r in rs if r.location.kind == "store"),
+                "ward_qty": sum(r.usable(today) for r in rs if r.location.kind != "store"),
+                "expired_qty": sum(r.expired(today) for r in rs),
+                "short_locations": sum(1 for s in statuses if s in ("out", "low")),
+                "expiring_locations": sum(1 for s in statuses if s in ("expiring", "expired")),
+                "next_expiry": min(expiries).isoformat() if expiries else None,
+                # Worst status anywhere, so the catalogue can flag items that need attention.
+                "status": min(statuses, key=stock.STATUSES.index) if statuses else "good",
+            }
+        )
+    return out
+
+
+@app.get("/items/{item_id}")
+def get_item(item_id: int, db: DB) -> dict[str, Any]:
+    item = db.get(Item, item_id)
+    if item is None:
+        raise HTTPException(404, "Item not found")
+    today = clock.today()
+    return {
+        "id": item.id,
+        "sku": item.sku,
+        "name": item.name,
+        "category": item.category,
+        "unit": item.unit,
+        "pack_size": item.pack_size,
+        "unit_cost": float(item.unit_cost),
+        "barcode": item.barcode,
+        "supplier": item.default_supplier.name if item.default_supplier else None,
+        "locations": [r.to_dict(today) for r in stock.rows(db, item_id=item_id)],
+    }
+
+
+@app.get("/categories")
+def list_categories(db: DB) -> list[str]:
+    return list(db.scalars(select(Item.category).distinct().order_by(Item.category)))
+
+
+@app.get("/stock")
+def list_stock(
+    db: DB,
+    location_id: int | None = None,
+    status: str | None = None,
+    q: str | None = None,
+) -> list[dict[str, Any]]:
+    """Stock per location and item, with status (out, expired, low, expiring, overstock, good)."""
+    today = clock.today()
+    out = []
+    for r in stock.rows(db, location_id=location_id):
+        if status and r.status(today) != status:
+            continue
+        if q and q.lower() not in f"{r.item.name} {r.item.sku} {r.location.name}".lower():
+            continue
+        out.append(r.to_dict(today))
+    return out
+
+
+@app.get("/movements")
+def list_movements(
+    db: DB,
+    location_id: int | None = None,
+    item_id: int | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+) -> list[dict[str, Any]]:
+    """The stock ledger, newest first."""
+    query = select(Movement, Item, Batch).join(Item, Movement.item_id == Item.id).join(Batch, Movement.batch_id == Batch.id)
+    if location_id is not None:
+        query = query.where(or_(Movement.from_location_id == location_id, Movement.to_location_id == location_id))
+    if item_id is not None:
+        query = query.where(Movement.item_id == item_id)
+    names = {l.id: l.name for l in db.scalars(select(Location))}
+    return [
+        {
+            "id": m.id,
+            "kind": m.kind,
+            "sku": i.sku,
+            "item_name": i.name,
+            "lot_number": b.lot_number,
+            "qty": m.qty,
+            "from": names.get(m.from_location_id),
+            "to": names.get(m.to_location_id),
+            "reason": m.reason,
+            "reference": m.reference,
+            "actor": f"{m.actor_name} ({m.actor_role})",
+            "occurred_at": m.occurred_at.isoformat(),
+        }
+        for m, i, b in db.execute(query.order_by(Movement.occurred_at.desc(), Movement.id.desc()).limit(limit))
+    ]

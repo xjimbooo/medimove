@@ -1,0 +1,190 @@
+/* Styles for the IMS pages. globals.css holds the shared base (shell, cards, stat cards, table). */
+
+/* Stock statuses */
+.pill.status-good {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.pill.status-low,
+.pill.status-expiring {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.pill.status-out,
+.pill.status-expired {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+.pill.status-overstock {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+/* Sidebar note and role switcher */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-note {
+  margin-top: auto;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.role-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 14px 6px 6px;
+  cursor: pointer;
+}
+
+.role-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.role-person {
+  font-weight: 600;
+}
+
+.role-switch select {
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0;
+  cursor: pointer;
+}
+
+/* Generic page bits */
+.page-error {
+  background: var(--bad-bg);
+  color: var(--bad);
+  padding: 12px 16px;
+  border-radius: 12px;
+}
+
+.stock td a,
+.link {
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.stock td a:hover,
+.link:hover {
+  color: var(--brand);
+}
+
+.sku {
+  font-family: ui-monospace, "Cascadia Mono", monospace;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock th.num {
+  text-align: right;
+}
+
+.stats.five {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+@media (max-width: 1200px) {
+  .stats.five {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.stat-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.stat-link:hover .stat {
+  outline: 2px solid var(--brand-bg);
+}
+
+.attention li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.attention {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.attention .where {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.level-bar {
+  position: relative;
+  height: 6px;
+  width: 90px;
+  border-radius: 999px;
+  background: #eef0f2;
+  margin-top: 6px;
+}
+
+.level-bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: var(--ok);
+}
+
+.level-bar.low span,
+.level-bar.out span {
+  background: var(--bad);
+}
+
+.level-bar.overstock span {
+  background: var(--info);
+}
+
+.item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.item-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 8px;
+  color: var(--muted);
+}
+
+.item-facts strong {
+  color: var(--text);
+}
+
+.kind {
+  text-transform: capitalize;
+}

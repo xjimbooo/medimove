@@ -1,0 +1,9 @@
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+# On this PC Application Control blocks SQLAlchemy's compiled speed-ups; install it pure Python:
+#   set DISABLE_SQLALCHEMY_CEXT=1 and pip install --no-binary sqlalchemy (see README)
+sqlalchemy==2.1.10
+alembic==1.20.1
+# Pure-Python PostgreSQL driver (psycopg's native DLL is blocked here too)
+pg8000==1.31.8
+python-dotenv==1.2.4

@@ -1,0 +1,92 @@
+// Shapes returned by the API (api/app/main.py, api/app/stock.py).
+
+export type StockStatus = "out" | "expired" | "low" | "expiring" | "overstock" | "good";
+
+export type Location = {
+  id: number;
+  code: string;
+  name: string;
+  kind: "store" | "ward" | "theatre" | "icu" | "emergency";
+  map_x: number;
+  map_y: number;
+};
+
+export type Summary = {
+  items: number;
+  locations: number;
+  stock_value_rm: number;
+  expired_value_rm: number;
+  status_counts: Record<StockStatus, number>;
+  expiring_days: number;
+};
+
+export type BatchQty = {
+  batch_id: number;
+  lot_number: string;
+  expires_on: string;
+  qty: number;
+  days_to_expiry: number;
+};
+
+/** One item at one location. */
+export type StockRow = {
+  location_id: number;
+  location_code: string;
+  location_name: string;
+  location_kind: Location["kind"];
+  item_id: number;
+  sku: string;
+  item_name: string;
+  category: string;
+  unit: string;
+  qty: number;
+  expired_qty: number;
+  expiring_qty: number;
+  min_qty: number | null;
+  par_qty: number | null;
+  max_qty: number | null;
+  typical_daily_use: number | null;
+  days_of_stock: number | null;
+  status: StockStatus;
+  value_rm: number;
+  batches: BatchQty[];
+};
+
+export type CatalogueItem = {
+  id: number;
+  sku: string;
+  name: string;
+  category: string;
+  unit: string;
+  pack_size: number;
+  unit_cost: number;
+  barcode: string | null;
+  supplier: string | null;
+  store_qty: number;
+  ward_qty: number;
+  expired_qty: number;
+  short_locations: number;
+  expiring_locations: number;
+  next_expiry: string | null;
+  status: StockStatus;
+};
+
+export type ItemDetail = Omit<
+  CatalogueItem,
+  "store_qty" | "ward_qty" | "expired_qty" | "short_locations" | "expiring_locations" | "next_expiry" | "status"
+> & { locations: StockRow[] };
+
+export type MovementRow = {
+  id: number;
+  kind: string;
+  sku: string;
+  item_name: string;
+  lot_number: string;
+  qty: number;
+  from: string | null;
+  to: string | null;
+  reason: string | null;
+  reference: string | null;
+  actor: string;
+  occurred_at: string;
+};
