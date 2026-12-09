@@ -1,0 +1,13 @@
+# Render blueprint for the MediMove API. The database is Neon and the web app is on Vercel: see docs/DEPLOY.md.
+services:
+  - type: web
+    name: medimove-api
+    runtime: docker
+    rootDir: api
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false # paste Neon's connection string in the Render dashboard
+      - key: CORS_ORIGINS
+        sync: false # the Vercel address, e.g. https://medimove.vercel.app

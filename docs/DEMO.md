@@ -1,0 +1,38 @@
+# MediMove: 3-minute demo script
+
+**One line:** MediMove is a hospital inventory system that sees a ward running out before it happens, finds
+the stock another ward would throw away, and lets a supervisor move it safely, with every unit on the ledger.
+
+## Before you start (5 minutes ahead)
+
+1. Start the API and wait about 30 seconds until http://localhost:8000/health answers (it trains the
+   forecast on start). Then start the web app.
+2. Open http://localhost:3000/dashboard as **Supervisor**. Scroll to the **Demo story** panel and press
+   **Restart story at 11 PM**. Wait for "Demo clock: 11:00 pm" (about 30 s).
+3. Optional second screen: http://localhost:3000/m/runner on a phone or a narrow window (Ravi's view).
+4. Scroll the dashboard so the **Live map** and the **Demo story** panel are both easy to reach.
+5. Backup: record a screen video of one full run, in case the laptop or network fails on the day.
+
+## The script
+
+| Time | Click | Say |
+| --- | --- | --- |
+| 0:00 | (Dashboard) | "It's 11 PM. Hospitals run out of basics like IV sets at night, while the ward next door throws the same items away when they expire. Nobody can see both at once. MediMove can." |
+| 0:20 | **Ward B gets busy** | "Ward B has had a busy evening: 30 IV sets in 3 hours, six times its normal use. The forecast says Ward B runs out around 4 AM, but the next top-up is at 7." |
+| 0:40 | (Point at the suggestion and the red Ward B on the map) | "MediMove found Ward C has IV sets that will expire before Ward C can use them. It suggests moving 30 sets from C to B. That fixes the shortage and rescues 30 sets from the bin." |
+| 1:00 | Open **Transfers** (or read the scene text) | "It explains why, and checks that Ward C stays safe: Ward C keeps enough for its own night plus its minimum. It also lists the wards it ruled out. The supervisor decides; the AI only suggests." |
+| 1:20 | (Optional) **Make Ward C busy** | "If Ward C suddenly gets busy, MediMove withdraws the suggestion and finds a different, safe donor. It never takes stock from a ward that needs it." |
+| 1:35 | **Approve** | "One click. Ravi, the runner, gets an SMS with the task." |
+| 1:45 | **Scan out**, then **Into the lift**, then **+10 min** | "Ravi scans the shelf QR at Ward C. In the lift there's no signal, so the map shows 'last seen: Lift, Level 3', not 'lost'. Scans made offline are saved on the phone and sent with their real time later." |
+| 2:15 | **Scan in at Ward B** | "Scanned in at Ward B: stock moves on the ledger, Ward B is covered until the top-up, and nothing from that lot expires unused." |
+| 2:30 | (Point at the ESG scoreboard) | "30 units rescued from expiry, worth RM 135. A shortage avoided. Every decision by a person, every handover scanned, and the ledger matches every balance." |
+| 2:45 | Open **AI forecast** | "The forecast is a gradient-boosting model trained on 90 days of usage. On 14 days it never saw, it is 8.5% more accurate than the simple rule. Behind it is a full IMS: receiving, purchase orders, par levels, stock counts, expiry, and reports." |
+| 3:00 | | "MediMove: the right stock, in the right ward, before it runs out." |
+
+## Likely questions
+
+- **Is the data real?** No. It is simulated (90 days of usage, 30 items, 8 locations), and every screen says so. The rules, ledger and model run for real on it.
+- **What if the AI is wrong?** It only suggests. A supervisor approves or rejects with a reason, and a donor ward is never left below its own need plus its minimum.
+- **What if the phone has no signal?** Scans wait on the phone (Lift mode) and are sent with their original time; a run that goes quiet shows as "last seen", and a late run alerts the supervisor.
+- **How do you know stock numbers are right?** Every change is a movement on the ledger. Balances are only changed with it, and the scoreboard checks they still match.
+- **What's next?** Login and audit by user, real hospital data, Claude explanations in plain language, and a photo-based shelf count.

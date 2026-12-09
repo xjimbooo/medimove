@@ -14,7 +14,7 @@ import random
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import insert, text
+from sqlalchemy import func, insert, select, text
 from sqlalchemy.orm import Session
 
 from app import clock, ledger, seed_data as d
@@ -197,5 +197,13 @@ def run(session: Session) -> dict[str, int]:
 
 
 if __name__ == "__main__":
+    import sys
+
+    from app.models import Item
+
     with SessionLocal() as s:
-        print("Seeded:", run(s))
+        # --if-empty: for a server's start command, so a restart never wipes real changes.
+        if "--if-empty" in sys.argv and s.scalar(select(func.count()).select_from(Item)):
+            print("Seed skipped: the database already has data.")
+        else:
+            print("Seeded:", run(s))

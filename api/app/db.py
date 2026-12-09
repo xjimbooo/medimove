@@ -3,9 +3,10 @@ from collections.abc import Iterator
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from app.config import settings
+from app.config import database, settings
 
-engine = create_engine(settings.database_url, pool_pre_ping=True)
+_url, _connect_args = database(settings.database_url)
+engine = create_engine(_url, pool_pre_ping=True, connect_args=_connect_args)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 

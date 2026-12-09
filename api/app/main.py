@@ -1,3 +1,5 @@
+import logging
+import threading
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
@@ -49,9 +51,16 @@ app.include_router(routes_replenish.router)
 app.include_router(routes_demo.router)
 
 
+log = logging.getLogger("medimove")
+
+# One analysis at a time: two writes at once would otherwise both see "no suggestion yet"
+# and propose the same move twice.
+_analysis_lock = threading.Lock()
+
+
 def _refresh_alerts() -> None:
     """After a change: MediMove's suggestions and SMS first (they can add transfers), then alerts."""
-    with SessionLocal() as s:
+    with _analysis_lock, SessionLocal() as s:
         suggest.analyse(s)
         replenishment.refresh_alerts(s)
         s.commit()
@@ -111,7 +120,11 @@ async def tell_screens_after_changes(request: Request, call_next):
     """After any successful write: update alerts, then every open screen refreshes (see app/live.py)."""
     response = await call_next(request)
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and response.status_code < 400:
-        await run_in_threadpool(_refresh_alerts)
+        try:
+            await run_in_threadpool(_refresh_alerts)
+        except Exception:
+            # The change itself is saved; don't report it as failed. Log, and the next write retries.
+            log.exception("Analysis after %s failed", request.url.path)
         await hub.broadcast({"type": "changed", "path": request.url.path})
     return response
 

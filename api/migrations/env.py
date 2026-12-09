@@ -11,12 +11,13 @@ from sqlalchemy import engine_from_config, pool
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import models  # noqa: E402,F401  (registers the tables)
-from app.config import settings  # noqa: E402
+from app.config import database, settings  # noqa: E402
 from app.db import Base  # noqa: E402
 
 config = context.config
 # MIGRATE_DATABASE_URL lets tests point migrations at the test database.
-config.set_main_option("sqlalchemy.url", os.getenv("MIGRATE_DATABASE_URL", settings.database_url))
+_url, _connect_args = database(os.getenv("MIGRATE_DATABASE_URL", settings.database_url))
+config.set_main_option("sqlalchemy.url", _url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -38,7 +39,8 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}), prefix="sqlalchemy.", poolclass=pool.NullPool
+        config.get_section(config.config_ini_section, {}), prefix="sqlalchemy.", poolclass=pool.NullPool,
+        connect_args=_connect_args,
     )
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
