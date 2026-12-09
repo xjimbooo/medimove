@@ -2,7 +2,7 @@
 
 import { ArrowRight, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { StatusPill } from "@/components/StatusPill";
 import type { DemoState, Insights, Location, StockRow, Transfer } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
@@ -14,6 +14,8 @@ type Selected = { kind: "room"; id: number } | { kind: "run"; id: number } | nul
 const W = 136;
 const H = 60;
 const CORRIDOR_Y = 220;
+/** How long a delivered run stays on the map: it walks into the room, then fades. */
+const ARRIVAL_MS = 7000;
 const OPEN = ["requested", "proposed", "approved", "in_transit"];
 const NOTE: Record<Health, string> = {
   out: "Out of stock",
@@ -171,6 +173,39 @@ export function LiveMap() {
   }, []);
   const nowMs = tick + skew;
 
+  // Runs that have just been scanned in stay a few seconds: the runner walks into the room and it
+  // lights up. Caught live (it was on the way a moment ago) or on load if it arrived minutes ago.
+  const wasMoving = useRef<Set<number>>(new Set());
+  const handled = useRef<Set<string>>(new Set());
+  const [arrivals, setArrivals] = useState<Record<number, number>>({});
+  useEffect(() => {
+    if (!transfers.data || !demo.data) return;
+    const demoNow = Date.parse(demo.data.now);
+    const fresh: number[] = [];
+    for (const t of transfers.data) {
+      if (t.status !== "received" || !t.received_at) continue;
+      const key = `${t.id}:${t.received_at}`;
+      if (handled.current.has(key)) continue;
+      handled.current.add(key);
+      const recent = Math.abs(demoNow - Date.parse(t.received_at)) < 3 * 60_000;
+      if (wasMoving.current.has(t.id) || recent) fresh.push(t.id);
+    }
+    wasMoving.current = new Set(transfers.data.filter((t) => t.status === "in_transit").map((t) => t.id));
+    if (fresh.length) {
+      const at = Date.now();
+      setArrivals((a) => ({ ...a, ...Object.fromEntries(fresh.map((id) => [id, at])) }));
+    }
+  }, [transfers.data, demo.data]);
+
+  // A runner who has just scanned out starts at the door and walks to where the clock says.
+  const [entered, setEntered] = useState<Set<number>>(new Set());
+  useEffect(() => {
+    const ids = (transfers.data ?? []).filter((t) => t.status === "in_transit" && !entered.has(t.id)).map((t) => t.id);
+    if (!ids.length) return;
+    const id = setTimeout(() => setEntered((s) => new Set([...s, ...ids])), 80);
+    return () => clearTimeout(id);
+  }, [transfers.data, entered]);
+
   const byId = useMemo(
     () => Object.fromEntries((locations.data ?? []).map((l) => [l.id, l])) as Record<number, Location>,
     [locations.data],
@@ -196,6 +231,9 @@ export function LiveMap() {
   const all = transfers.data ?? [];
   const moving = all.filter((t) => t.status === "in_transit");
   const waiting = all.filter((t) => t.status === "approved");
+  const arriving = all.filter((t) => t.status === "received" && arrivals[t.id] && tick - arrivals[t.id] < ARRIVAL_MS);
+  const runners = [...moving, ...arriving];
+  const where = (t: Transfer) => (t.status === "received" ? 1 : entered.has(t.id) ? progress(t, nowMs) : 0);
   const room = selected?.kind === "room" ? byId[selected.id] : null;
   const run = selected?.kind === "run" ? all.find((t) => t.id === selected.id) : null;
   const toggle = (s: NonNullable<Selected>) =>
@@ -266,7 +304,21 @@ export function LiveMap() {
           return (
             <g key={`r-${t.id}`} className={`route-g ${t.state}`}>
               <path d={d} className="route-glow" />
+              <path d={d} pathLength={1} className="route-done" style={{ strokeDasharray: `${where(t)} 1` }} />
               <path d={d} className={`route ${t.state}`} />
+            </g>
+          );
+        })}
+        {/* Just delivered: the whole route fills green and fades. */}
+        {arriving.map((t) => {
+          const a = byId[t.from_id];
+          const b = byId[t.to_id];
+          if (!a || !b) return null;
+          const d = rounded(route(a, b)).d;
+          return (
+            <g key={`r-${t.id}`} className="route-g arrived">
+              <path d={d} className="route-glow" />
+              <path d={d} pathLength={1} className="route-done" style={{ strokeDasharray: "1 1" }} />
             </g>
           );
         })}
@@ -316,13 +368,36 @@ export function LiveMap() {
           );
         })}
 
-        {moving.map((t) => {
+        {/* The room that has just received its delivery: a green ripple and the amount floating up. */}
+        {arriving.map((t) => {
+          const b = byId[t.to_id];
+          if (!b) return null;
+          return (
+            <g key={`burst-${t.id}`} className="arrival" pointerEvents="none">
+              <rect x={b.map_x - W / 2} y={b.map_y - H / 2} width={W} height={H} rx={12} className="arrival-ring" />
+              <rect x={b.map_x - W / 2} y={b.map_y - H / 2} width={W} height={H} rx={12} className="arrival-ring late" />
+              {/* On the side of the room away from its door, clear of the runner. */}
+              <text
+                x={b.map_x}
+                y={b.map_y < CORRIDOR_Y ? b.map_y - H / 2 - 8 : b.map_y + H / 2 + 18}
+                textAnchor="middle"
+                className="arrival-qty"
+              >
+                +{t.qty} {t.unit}
+              </text>
+            </g>
+          );
+        })}
+
+        {runners.map((t) => {
           const a = byId[t.from_id];
           const b = byId[t.to_id];
           if (!a || !b) return null;
-          const [x, y] = pointOn(rounded(route(a, b)), progress(t, nowMs));
+          const [x, y] = pointOn(rounded(route(a, b)), where(t));
           const label =
-            t.state === "last_seen"
+            t.status === "received"
+              ? "✓ delivered"
+              : t.state === "last_seen"
               ? `last seen ${(t.last_seen_zone ?? "").replace(/ \(.*\)/, "")}`
               : t.state === "delayed"
                 ? "delayed"

@@ -1172,7 +1172,7 @@ button.big {
 .live-map .runner {
   cursor: pointer;
   outline: none;
-  transition: transform 1s linear;
+  transition: transform 1.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .live-map .runner-dot { fill: var(--info); }
 .live-map .runner-ring { fill: var(--info-bg); stroke: var(--info); stroke-width: 2; }
@@ -1501,3 +1501,64 @@ button.big {
 .demo-status { margin: 12px 0 0; }
 @media (max-width: 1100px) { .demo-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .demo-controls { grid-template-columns: 1fr; } }
+
+/* Movement: the part of the route already walked, the runner's step, and the delivery. */
+.live-map .route-done {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke: var(--info);
+  opacity: 0.55;
+  transition: stroke-dasharray 1.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.live-map .route-g.delayed .route-done { stroke: var(--warn); }
+.live-map .route-g.last_seen .route-done { stroke: var(--muted); }
+.live-map .route-g.arrived .route-glow { stroke: var(--ok); }
+.live-map .route-g.arrived .route-done { stroke: var(--ok); opacity: 0.8; }
+.live-map .route-g.arrived { animation: arrival-fade 7s ease-in forwards; }
+
+.live-map .runner.in_transit .runner-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: step 0.5s ease-in-out infinite alternate;
+}
+@keyframes step { from { transform: translateY(-1.5px) scale(1.05); } to { transform: translateY(1.5px) scale(0.92); } }
+
+.live-map .runner.received .runner-dot { fill: var(--ok); }
+.live-map .runner.received .runner-ring { fill: var(--ok-bg); stroke: var(--ok); }
+.live-map .runner.received .runner-pulse { fill: var(--ok); }
+.live-map .runner.received .runner-tag text { fill: var(--ok); }
+.live-map .runner.received { animation: arrival-fade 7s ease-in forwards; }
+@keyframes arrival-fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+.live-map .arrival-ring {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 3;
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: ripple 1.8s ease-out 1.2s 3;
+}
+.live-map .arrival-ring.late { animation-delay: 1.8s; }
+@keyframes ripple {
+  from { opacity: 0.9; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.25); }
+}
+.live-map .arrival-qty {
+  font-size: 13px;
+  font-weight: 800;
+  fill: var(--ok);
+  opacity: 0;
+  animation: float-up 4s ease-out 1.2s forwards;
+}
+@keyframes float-up {
+  0% { opacity: 0; transform: translateY(8px); }
+  15%, 70% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-14px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-map .runner, .live-map .route-done { transition: none; }
+  .live-map .runner-dot, .live-map .arrival-ring, .live-map .arrival-qty { animation: none; }
+}
