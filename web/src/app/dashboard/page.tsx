@@ -2,6 +2,9 @@
 
 import { Boxes, BrainCircuit, CalendarClock, CircleSlash, PackageX, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { DemoPanel } from "@/components/DemoPanel";
+import { EsgBoard } from "@/components/EsgBoard";
+import { LiveMap } from "@/components/LiveMap";
 import { StatusPill } from "@/components/StatusPill";
 import { rm } from "@/lib/format";
 import type { Insights, StockRow, StockStatus, Summary, Transfer } from "@/lib/types";
@@ -141,6 +144,19 @@ export default function DashboardPage() {
           </section>
         )}
       </div>
+
+      <div className="row two map-row">
+        <section className="card">
+          <h2>Live map</h2>
+          <LiveMap />
+        </section>
+        <section className="card">
+          <h2>ESG scoreboard</h2>
+          <EsgBoard />
+        </section>
+      </div>
+
+      <DemoPanel />
     </>
   );
 }

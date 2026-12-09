@@ -1,0 +1,105 @@
+"""Day 6: the 3-minute demo through the demo controls, ESG scoreboard and reports."""
+
+from datetime import datetime, timedelta
+
+import pytest
+
+from app import clock
+
+NURSE = {"X-Actor-Role": "nurse", "X-Actor-Name": "Aina"}
+SUPER = {"X-Actor-Role": "supervisor", "X-Actor-Name": "Night supervisor"}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def real_clock_after():
+    """Demo restarts move the clock on; put it back for the other test modules (which reseed)."""
+    yield
+    clock.load_offset(timedelta(0))
+    from app import seed
+    from app.db import SessionLocal
+
+    with SessionLocal() as s:
+        seed.run(s)
+
+
+def suggestion_for(client, to_code, sku="IV-001"):
+    return next((t for t in client.get("/transfers").json()
+                 if t["kind"] == "rescue" and t["status"] == "proposed" and t["to_code"] == to_code and t["sku"] == sku), None)
+
+
+def test_only_a_supervisor_runs_the_demo(client):
+    assert client.post("/demo/restart", headers=NURSE).status_code == 403
+
+
+def test_restart_starts_the_night_shift_at_11pm(client):
+    state = client.post("/demo/restart", headers=SUPER).json()
+    now = datetime.fromisoformat(state["now"])
+    assert now.hour == 23 and now.minute == 0 and state["demo_time"] is True
+    # Fresh data: nothing moved yet.
+    assert [t for t in client.get("/transfers").json() if t["kind"] == "rescue" and t["to_code"] == "WARD-B"] == []
+
+
+def test_the_three_minute_story(client):
+    client.post("/demo/restart", headers=SUPER)
+
+    # 1. Ward B's busy evening.
+    assert client.post("/demo/spike", headers=SUPER).json()["used"] == 30
+    t = suggestion_for(client, "WARD-B")
+    assert t and t["from_code"] == "WARD-C" and t["expiry_rescue"] > 0
+
+    # 2. Ward C gets busy too: the suggestion moves away from it.
+    client.post("/demo/busy", headers=SUPER, json={"location_code": "WARD-C"})
+    gone = client.get(f"/transfers/{t['id']}").json()
+    assert gone["status"] == "cancelled" and "Ward C" in gone["decision_note"]
+    t2 = suggestion_for(client, "WARD-B")
+    assert t2 and t2["from_code"] != "WARD-C"
+
+    # 3. The supervisor approves; the runner scans out, goes in the lift; it runs late.
+    assert client.post(f"/transfers/{t2['id']}/approve", headers=SUPER).status_code == 200
+    assert client.post("/demo/runner", headers=SUPER, json={"transfer_id": t2["id"], "step": "scan_out"}).json()["status"] == "in_transit"
+    client.post("/demo/runner", headers=SUPER, json={"transfer_id": t2["id"], "step": "lift"})
+    late = client.post("/demo/delay", headers=SUPER, json={"transfer_id": t2["id"]}).json()
+    assert late["state"] == "delayed"
+    sms = client.get("/notifications").json()
+    assert any("delayed" in n["body"] and n["to_role"] == "supervisor" for n in sms)
+
+    # 4. Delivered: Ward B is covered, and the scoreboard counts it.
+    done = client.post("/demo/runner", headers=SUPER, json={"transfer_id": t2["id"], "step": "scan_in"}).json()
+    assert done["status"] == "received"
+    esg = client.get("/esg").json()
+    assert esg["social"]["shortages_avoided"] == 1
+    assert esg["governance"]["ledger_mismatches"] == 0
+    assert esg["governance"]["handovers_scanned"] >= 2
+
+
+def test_rescue_from_expiry_shows_on_the_scoreboard(client):
+    client.post("/demo/restart", headers=SUPER)
+    client.post("/demo/spike", headers=SUPER)
+    t = suggestion_for(client, "WARD-B")
+    client.post(f"/transfers/{t['id']}/approve", headers=SUPER)
+    client.post("/demo/runner", headers=SUPER, json={"transfer_id": t["id"], "step": "scan_out"})
+    client.post("/demo/runner", headers=SUPER, json={"transfer_id": t["id"], "step": "scan_in"})
+    env = client.get("/esg").json()["environmental"]
+    assert env["rescued_units"] == t["expiry_rescue"] > 0 and env["rescued_value_rm"] > 0
+
+
+def test_clock_only_moves_forward(client):
+    before = datetime.fromisoformat(client.get("/demo").json()["now"])
+    after = datetime.fromisoformat(client.post("/demo/advance", headers=SUPER, json={"minutes": 10}).json()["now"])
+    assert timedelta(minutes=9) < after - before < timedelta(minutes=11)
+    with pytest.raises(ValueError):
+        clock.set_offset(clock.offset() - timedelta(minutes=1))
+
+
+@pytest.mark.parametrize("name", ["stock-value", "usage", "waste", "transfers"])
+def test_reports_as_json_and_csv(client, name):
+    rows = client.get(f"/reports/{name}").json()
+    assert isinstance(rows, list)
+    r = client.get(f"/reports/{name}.csv")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    if rows:
+        assert r.text.splitlines()[0].split(",") == list(rows[0].keys())
+
+
+def test_unknown_report(client):
+    assert client.get("/reports/nope").status_code == 404

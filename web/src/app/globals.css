@@ -55,7 +55,8 @@ h2 {
   font-weight: 700;
 }
 
-button {
+button,
+a.button {
   font: inherit;
   display: inline-flex;
   align-items: center;
@@ -67,9 +68,11 @@ button {
   color: var(--text);
   cursor: pointer;
   white-space: nowrap;
+  text-decoration: none;
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled),
+a.button:hover {
   border-color: #c5cbd2;
 }
 

@@ -10,7 +10,19 @@ from starlette.concurrency import run_in_threadpool
 
 from pydantic import BaseModel
 
-from app import clock, forecast, insights, replenishment, routes_ops, routes_replenish, routes_transfers, stock, suggest
+from app import (
+    clock,
+    demo,
+    forecast,
+    insights,
+    replenishment,
+    routes_demo,
+    routes_ops,
+    routes_replenish,
+    routes_transfers,
+    stock,
+    suggest,
+)
 from app.actor import require
 from app.db import SessionLocal
 from app.ledger import Actor, LedgerError
@@ -34,6 +46,7 @@ DB = Annotated[Session, Depends(get_session)]
 app.include_router(routes_ops.router)
 app.include_router(routes_transfers.router)
 app.include_router(routes_replenish.router)
+app.include_router(routes_demo.router)
 
 
 def _refresh_alerts() -> None:
@@ -50,6 +63,7 @@ def _train_model() -> None:
     current state once, so suggestions and alerts are there before anyone changes anything."""
     try:
         with SessionLocal() as s:
+            demo.load(s)  # the demo clock, where the last demo left it
             forecast.get(s)
         _refresh_alerts()
     except Exception:  # an empty or unmigrated database: train later, on first use

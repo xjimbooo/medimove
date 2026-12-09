@@ -51,6 +51,18 @@ Open http://localhost:3000. API docs: http://localhost:8000/docs. Phone screens 
 
 The phone camera needs HTTPS (or localhost), so on a phone over plain http the scanner offers typed codes and demo labels instead. Lift mode on the phone screens simulates no signal: scans wait on the phone and send, with their original time, when it is switched off.
 
+## The 3-minute demo
+
+Open the Dashboard as Supervisor and use the **Demo story** panel at the bottom:
+
+1. **Restart story at 11 PM**: fresh demo data, and the clock jumps to the next 11 PM (about 30 s).
+2. **Ward B gets busy**: 30 IV sets used in 3 hours. MediMove suggests IV sets from Ward C that would expire unused.
+3. (Optional) **Make Ward C busy**: the suggestion is withdrawn and moves to a safe donor.
+4. **Approve**, then **Scan out** and **Into the lift**. Press **+10 min**: the map shows the runner as "last seen", never lost. **Make the run late** shows a delay.
+5. **Scan in at Ward B**: the ESG scoreboard counts the rescue.
+
+Every button goes through the real API and ledger. The demo clock only moves forward and is saved, so it survives an API restart. Reports (with CSV) are on the Reports page.
+
 ## Reset demo data
 
 ```powershell

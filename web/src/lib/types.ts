@@ -347,3 +347,27 @@ export type Insights = { method: ForecastMethod; next_topup: string; rows: Outlo
 export type SuggestionDetails = { reasons: string[]; donor_check: string; ruled_out: string[]; lot: string | null; method: ForecastMethod };
 
 export type Sms = { id: number; to_role: string; to_name: string; to_number: string; body: string; sent_at: string };
+
+// ---- Day 6: demo, ESG, reports
+
+export type DemoState = { now: string; offset_minutes: number; demo_time: boolean; forecast_mode: ForecastMethod };
+
+export type Esg = {
+  environmental: {
+    rescued_units: number;
+    rescued_value_rm: number;
+    rescued_kg: number;
+    disposed_units: number;
+    disposed_value_rm: number;
+    expiring_unused_units: number;
+  };
+  social: { shortages_avoided: number; wards_covered: number; wards_total: number; out_of_stock_now: number };
+  governance: {
+    suggestions_decided: number;
+    suggestions_approved: number;
+    handovers_scanned: number;
+    audit_entries: number;
+    ledger_mismatches: number;
+  };
+  assumptions: string;
+};

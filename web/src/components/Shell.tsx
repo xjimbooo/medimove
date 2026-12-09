@@ -6,6 +6,7 @@ import {
   Boxes,
   BrainCircuit,
   MessageSquareText,
+  FileSpreadsheet,
   CalendarClock,
   ClipboardCheck,
   RefreshCw,
@@ -52,6 +53,7 @@ const NAV: NavItem[] = [
   { href: "/labels", label: "Shelf labels", icon: QrCode, roles: STORE_ROLES },
   { href: "/ledger", label: "Ledger", icon: ScrollText, roles: STORE_ROLES },
   { href: "/messages", label: "SMS", icon: MessageSquareText },
+  { href: "/reports", label: "Reports", icon: FileSpreadsheet },
 ];
 
 const TITLES: Record<string, string> = {
@@ -66,6 +68,7 @@ const TITLES: Record<string, string> = {
   "/alerts": "Alerts",
   "/insights": "AI forecast",
   "/messages": "SMS",
+  "/reports": "Reports",
   "/receiving": "Receiving",
   "/issue": "Issue to ward",
   "/use": "Record use",
