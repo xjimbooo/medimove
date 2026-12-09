@@ -1,69 +1,78 @@
 "use client";
 
-import Link from "next/link";
+import { useState } from "react";
 import { AlertBanner } from "@/components/dashboard/AlertBanner";
 import { AuditLog } from "@/components/dashboard/AuditLog";
 import { DemoControls } from "@/components/dashboard/DemoControls";
 import { FloorMap } from "@/components/dashboard/FloorMap";
 import { ImpactPanel } from "@/components/dashboard/ImpactPanel";
 import { RecommendationCard } from "@/components/dashboard/RecommendationCard";
+import { Sidebar } from "@/components/dashboard/Sidebar";
+import { StatCards } from "@/components/dashboard/StatCards";
+import { StockTable } from "@/components/dashboard/StockTable";
+import { TopBar } from "@/components/dashboard/TopBar";
 import { TransferList } from "@/components/dashboard/TransferList";
-import { WardCard } from "@/components/dashboard/WardCard";
-import { time } from "@/lib/format";
 import { useDashboard } from "@/lib/useDashboard";
-
-const CONNECTION_LABEL = { connecting: "Connecting…", live: "Live", reconnecting: "Reconnecting…" } as const;
 
 export default function DashboardPage() {
   const { snap, connection, error, busy, run } = useDashboard();
+  const [query, setQuery] = useState("");
 
   return (
-    <div className="dash">
-      <header className="dash-header">
-        <div>
-          <Link href="/" className="brand">
-            MediMove
-          </Link>
-          <span className="muted"> · Supervisor dashboard{snap ? ` · ${snap.item}` : ""}</span>
-        </div>
-        <div className="header-right">
-          {snap && <span className="clock">{time(snap.now)}</span>}
-          <span className={`pill conn-${connection}`}>{CONNECTION_LABEL[connection]}</span>
-        </div>
-      </header>
+    <div className="shell">
+      <Sidebar />
+      <div className="content">
+        <TopBar
+          now={snap?.now ?? null}
+          alerts={snap?.alerts.length ?? 0}
+          connection={connection}
+          query={query}
+          onQuery={setQuery}
+        />
+        <div className="body">
+          {error && <div className="error-bar">{error}</div>}
+          {!snap ? (
+            <p className="muted">Waiting for the API…</p>
+          ) : (
+            <>
+              <StatCards snap={snap} />
 
-      {error && <div className="error-bar">{error}</div>}
-
-      {!snap ? (
-        <p className="muted">Waiting for the API…</p>
-      ) : (
-        <>
-          <AlertBanner alerts={snap.alerts} />
-          <div className="dash-grid">
-            <div className="col">
-              <FloorMap wards={snap.wards} transfers={snap.transfers} now={snap.now} />
-              <div className="wards">
-                {snap.wards.map((w) => (
-                  <WardCard key={w.id} ward={w} />
-                ))}
+              <div className="row two">
+                <RecommendationCard
+                  rec={snap.recommendation}
+                  busy={busy}
+                  onDecide={(id, d, note) =>
+                    run({ path: `/transfers/${id}/${d}`, body: note ? { note } : undefined })
+                  }
+                />
+                <AlertBanner alerts={snap.alerts} />
               </div>
-            </div>
-            <div className="col">
-              <RecommendationCard
-                rec={snap.recommendation}
-                busy={busy}
-                onDecide={(id, d, note) => run({ path: `/transfers/${id}/${d}`, body: note ? { note } : undefined })}
-              />
-              <TransferList transfers={snap.transfers} />
-              <ImpactPanel impact={snap.impact} />
-            </div>
-          </div>
-          <div className="dash-grid bottom">
-            <AuditLog entries={snap.audit} />
-            <DemoControls snap={snap} busy={busy} run={run} />
-          </div>
-        </>
-      )}
+
+              <StockTable wards={snap.wards} item={snap.item} query={query} onQuery={setQuery} />
+
+              <div className="row two">
+                <div id="map">
+                  <FloorMap wards={snap.wards} transfers={snap.transfers} now={snap.now} />
+                </div>
+                <div id="transfers">
+                  <TransferList transfers={snap.transfers} />
+                </div>
+              </div>
+
+              <div className="row two">
+                <div id="impact">
+                  <ImpactPanel impact={snap.impact} />
+                </div>
+                <div id="audit">
+                  <AuditLog entries={snap.audit} />
+                </div>
+              </div>
+
+              <DemoControls snap={snap} busy={busy} run={run} />
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

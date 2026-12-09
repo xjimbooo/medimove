@@ -80,7 +80,13 @@ function Runner({ t, from, to, now }: { t: Transfer; from: Ward; to: Ward; now: 
     <g className={`runner ${t.state}`}>
       <circle cx={p.x} cy={p.y} r={16} className="runner-ring" />
       <circle cx={p.x} cy={p.y} r={8} className="runner-dot" />
-      <text x={p.x + 24} y={p.y + 4} className="runner-label">
+      {/* Label on whichever side has room inside the 640-wide map. */}
+      <text
+        x={p.x > 400 ? p.x - 24 : p.x + 24}
+        y={p.y + 4}
+        textAnchor={p.x > 400 ? "end" : "start"}
+        className="runner-label"
+      >
         {t.qty} sets · {label}
       </text>
     </g>
