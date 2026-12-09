@@ -49,17 +49,90 @@ function route(a: Location, b: Location): Point[] {
   return pts.filter((p, i) => i === 0 || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1]);
 }
 
-function pointAlong(pts: Point[], t: number): Point {
-  const seg = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
-  let d = Math.max(0, Math.min(1, t)) * seg.reduce((s, x) => s + x, 0);
-  for (let i = 0; i < seg.length; i++) {
-    if (d <= seg[i] || i === seg.length - 1) {
-      const f = seg[i] ? d / seg[i] : 0;
-      return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f];
+// ---------------------------------------------------------------- rounded routes
+// Routes are drawn like a circuit: straight runs joined by quarter-circle corners. The same geometry
+// gives the SVG path and the runner's position, so the dot follows the curve exactly.
+
+const CORNER = 14;
+type Piece =
+  | { kind: "line"; a: Point; b: Point; len: number }
+  | { kind: "arc"; c: Point; s: Point; e: Point; len: number; to: Point; sweep: 0 | 1 };
+type Geom = { d: string; pieces: Piece[]; len: number };
+
+const sub = (p: Point, q: Point): Point => [p[0] - q[0], p[1] - q[1]];
+const unit = (v: Point): Point => {
+  const l = Math.hypot(v[0], v[1]) || 1;
+  return [v[0] / l, v[1] / l];
+};
+
+function rounded(raw: Point[], r = CORNER): Geom {
+  // Drop repeated points and points in the middle of a straight run.
+  const pts: Point[] = [];
+  for (const p of raw) {
+    const last = pts[pts.length - 1];
+    if (last && last[0] === p[0] && last[1] === p[1]) continue;
+    if (pts.length >= 2) {
+      const u = unit(sub(last, pts[pts.length - 2]));
+      const v = unit(sub(p, last));
+      if (Math.abs(u[0] - v[0]) < 1e-6 && Math.abs(u[1] - v[1]) < 1e-6) pts.pop();
     }
-    d -= seg[i];
+    pts.push(p);
   }
-  return pts[pts.length - 1];
+  const pieces: Piece[] = [];
+  let cur = pts[0];
+  let d = `M${cur[0]},${cur[1]}`;
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i];
+    const next = pts[i + 1];
+    const u = unit(sub(p, pts[i - 1]));
+    const v = next ? unit(sub(next, p)) : null;
+    const perpendicular = v && Math.abs(u[0] * v[0] + u[1] * v[1]) < 1e-6;
+    const room = v ? Math.min(r, Math.hypot(...sub(p, cur)) , Math.hypot(...sub(next!, p)) / 2) : 0;
+    if (v && perpendicular && room > 1) {
+      const start: Point = [p[0] - u[0] * room, p[1] - u[1] * room];
+      const end: Point = [p[0] + v[0] * room, p[1] + v[1] * room];
+      const c: Point = [start[0] + v[0] * room, start[1] + v[1] * room];
+      pieces.push({ kind: "line", a: cur, b: start, len: Math.hypot(...sub(start, cur)) });
+      const sweep = u[0] * v[1] - u[1] * v[0] > 0 ? 1 : 0;
+      pieces.push({ kind: "arc", c, s: sub(start, c), e: sub(end, c), len: (Math.PI * room) / 2, to: end, sweep });
+      d += ` L${start[0]},${start[1]} A${room},${room} 0 0 ${sweep} ${end[0]},${end[1]}`;
+      cur = end;
+    } else {
+      pieces.push({ kind: "line", a: cur, b: p, len: Math.hypot(...sub(p, cur)) });
+      d += ` L${p[0]},${p[1]}`;
+      cur = p;
+    }
+  }
+  return { d, pieces, len: pieces.reduce((t, x) => t + x.len, 0) };
+}
+
+function pointOn(g: Geom, t: number): Point {
+  let d = Math.max(0, Math.min(1, t)) * g.len;
+  for (const piece of g.pieces) {
+    if (d <= piece.len || piece === g.pieces[g.pieces.length - 1]) {
+      const f = piece.len ? Math.min(1, d / piece.len) : 0;
+      if (piece.kind === "line") return [piece.a[0] + (piece.b[0] - piece.a[0]) * f, piece.a[1] + (piece.b[1] - piece.a[1]) * f];
+      const th = (f * Math.PI) / 2;
+      return [
+        piece.c[0] + piece.s[0] * Math.cos(th) + piece.e[0] * Math.sin(th),
+        piece.c[1] + piece.s[1] * Math.cos(th) + piece.e[1] * Math.sin(th),
+      ];
+    }
+    d -= piece.len;
+  }
+  return [0, 0];
+}
+
+/** A room's link to the main line: down (or up) to it, then a rounded split along it. */
+function link(l: Location, minX: number, maxX: number): string[] {
+  const [x, y] = door(l);
+  const dir = y < CORRIDOR_Y ? 1 : -1;
+  const r = CORNER;
+  const stem = `M${x},${y} L${x},${CORRIDOR_Y - dir * r}`;
+  const sides: string[] = [];
+  if (x > minX) sides.push(`${stem} A${r},${r} 0 0 ${dir > 0 ? 1 : 0} ${x - r},${CORRIDOR_Y}`);
+  if (x < maxX) sides.push(`${stem} A${r},${r} 0 0 ${dir > 0 ? 0 : 1} ${x + r},${CORRIDOR_Y}`);
+  return sides;
 }
 
 /** How far along the run is, by the demo clock. A quiet run stays where it was last heard from. */
@@ -71,8 +144,6 @@ function progress(t: Transfer, nowMs: number): number {
   // Never drawn as arrived until it is scanned in.
   return Math.max(0.06, Math.min(t.state === "delayed" ? 0.9 : 0.94, p));
 }
-
-const svgPath = (pts: Point[]) => pts.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join(" ");
 
 /**
  * Floor map: every location coloured by its worst problem, runners moving along their route by the
@@ -118,6 +189,10 @@ export function LiveMap() {
     return "ok";
   };
 
+  const xs = locations.data.map((l) => l.map_x);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+
   const all = transfers.data ?? [];
   const moving = all.filter((t) => t.status === "in_transit");
   const waiting = all.filter((t) => t.status === "approved");
@@ -149,22 +224,51 @@ export function LiveMap() {
           </filter>
         </defs>
 
-        <line x1={40} y1={CORRIDOR_Y} x2={680} y2={CORRIDOR_Y} className="corridor" />
+        {/* The network: a main line, and each room's link in its status colour with dots flowing to it. */}
+        <path d={`M${minX},${CORRIDOR_Y} L${maxX},${CORRIDOR_Y}`} className="net-bus" />
+        <path d={`M${minX},${CORRIDOR_Y} L${maxX},${CORRIDOR_Y}`} className="net-bus-flow" />
+        {locations.data
+          .filter((l) => l.map_y !== CORRIDOR_Y)
+          .map((l) => {
+            const h = health(l);
+            const [x, y] = door(l);
+            const mid = (y + CORRIDOR_Y) / 2;
+            const lit = hover === l.id || room?.id === l.id;
+            return (
+              <g key={`n-${l.id}`} className={`net ${h}${lit ? " lit" : ""}`}>
+                {link(l, minX, maxX).map((d, i) => (
+                  <g key={i}>
+                    <path d={d} className="net-line" />
+                    <path d={d} className="net-flow" />
+                  </g>
+                ))}
+                <rect x={x - 6} y={mid - 4} width={12} height={8} rx={2} className="net-chip" />
+                <circle cx={x} cy={y} r={3.5} className="net-node" />
+              </g>
+            );
+          })}
         {locations.data.map((l) => (
-          <line key={`c-${l.id}`} x1={l.map_x} y1={l.map_y} x2={l.map_x} y2={CORRIDOR_Y} className="corridor" />
+          <circle key={`j-${l.id}`} cx={l.map_x} cy={CORRIDOR_Y} r={4} className={`net-joint ${health(l)}`} />
         ))}
 
         {/* Approved and waiting for a runner: a faint dotted route. */}
         {waiting.map((t) => {
           const a = byId[t.from_id];
           const b = byId[t.to_id];
-          return a && b ? <path key={`w-${t.id}`} d={svgPath(route(a, b))} className="route waiting" /> : null;
+          return a && b ? <path key={`w-${t.id}`} d={rounded(route(a, b)).d} className="route waiting" /> : null;
         })}
-        {/* On the way: a moving dashed route. */}
+        {/* On the way: a bright route with packets moving along it. */}
         {moving.map((t) => {
           const a = byId[t.from_id];
           const b = byId[t.to_id];
-          return a && b ? <path key={`r-${t.id}`} d={svgPath(route(a, b))} className={`route ${t.state}`} /> : null;
+          if (!a || !b) return null;
+          const d = rounded(route(a, b)).d;
+          return (
+            <g key={`r-${t.id}`} className={`route-g ${t.state}`}>
+              <path d={d} className="route-glow" />
+              <path d={d} className={`route ${t.state}`} />
+            </g>
+          );
         })}
 
         {locations.data.map((l, i) => {
@@ -216,7 +320,7 @@ export function LiveMap() {
           const a = byId[t.from_id];
           const b = byId[t.to_id];
           if (!a || !b) return null;
-          const [x, y] = pointAlong(route(a, b), progress(t, nowMs));
+          const [x, y] = pointOn(rounded(route(a, b)), progress(t, nowMs));
           const label =
             t.state === "last_seen"
               ? `last seen ${(t.last_seen_zone ?? "").replace(/ \(.*\)/, "")}`

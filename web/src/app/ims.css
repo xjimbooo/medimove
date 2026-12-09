@@ -1432,3 +1432,53 @@ button.big {
 .stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 /* Full-width card: the map can be a little bigger. */
 .card.map-full .live-map > svg { max-height: 470px; }
+
+/* ---- Live map network (thin circuit lines, rounded corners, flowing dots) */
+.live-map .net-bus { fill: none; stroke: #d9dee3; stroke-width: 2.5; stroke-linecap: round; }
+.live-map .net-bus-flow {
+  fill: none;
+  stroke: #b7c0c9;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 26;
+  animation: net-flow 2.4s linear infinite;
+}
+.live-map .net-line { fill: none; stroke-width: 2; stroke-linecap: round; transition: stroke-width 0.2s; }
+.live-map .net-flow {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 18;
+  animation: net-flow-in 1.6s linear infinite;
+}
+/* Links are drawn from the room to the main line; a growing offset moves the dots towards the room (stock flows to the wards). */
+@keyframes net-flow-in { to { stroke-dashoffset: 18.1; } }
+@keyframes net-flow { to { stroke-dashoffset: -26.1; } }
+.live-map .net.ok .net-line, .live-map .net.ok .net-flow { stroke: #3fae6a; }
+.live-map .net.warn .net-line, .live-map .net.warn .net-flow { stroke: #d99a2b; }
+.live-map .net.short .net-line, .live-map .net.short .net-flow,
+.live-map .net.out .net-line, .live-map .net.out .net-flow { stroke: #e0574b; }
+.live-map .net.short .net-flow, .live-map .net.out .net-flow { animation-duration: 0.9s; }
+.live-map .net.store .net-line, .live-map .net.store .net-flow { stroke: var(--brand); }
+.live-map .net-line { opacity: 0.55; }
+.live-map .net.lit .net-line { opacity: 1; stroke-width: 3; }
+.live-map .net-chip { fill: #fff; stroke: #c9d0d6; stroke-width: 1.2; }
+.live-map .net-node { fill: #fff; stroke-width: 2; }
+.live-map .net.ok .net-node { stroke: #3fae6a; }
+.live-map .net.warn .net-node { stroke: #d99a2b; }
+.live-map .net.short .net-node, .live-map .net.out .net-node { stroke: #e0574b; }
+.live-map .net-joint { fill: #fff; stroke: #b7c0c9; stroke-width: 2; }
+.live-map .net-joint.ok { stroke: #3fae6a; }
+.live-map .net-joint.warn { stroke: #d99a2b; }
+.live-map .net-joint.short, .live-map .net-joint.out { stroke: #e0574b; }
+.live-map .net-joint.store { stroke: var(--brand); }
+
+/* Runner routes over the network. */
+.live-map .route-glow { fill: none; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; opacity: 0.12; }
+.live-map .route-g.in_transit .route-glow { stroke: var(--info); }
+.live-map .route-g.delayed .route-glow { stroke: var(--warn); }
+.live-map .route-g.last_seen .route-glow { stroke: var(--muted); }
+.live-map .route.in_transit, .live-map .route.delayed { stroke-width: 3.5; stroke-dasharray: 0.1 12; }
+.live-map .route.in_transit { animation: march-dots 0.7s linear infinite; }
+.live-map .route.delayed { animation: march-dots 1.4s linear infinite; }
+@keyframes march-dots { to { stroke-dashoffset: -12.1; } }
